@@ -1,5 +1,4 @@
 #include "audio.h"
-#include <QMediaDevices>
 #include <cmath>
 
 namespace {
@@ -46,16 +45,18 @@ Audio::~Audio() {
     if (sink) sink->reset();
 }
 
-bool Audio::open() {
+bool Audio::open(const QAudioDevice &device) {
     QAudioFormat format;
     format.setSampleRate(rate);
     format.setChannelCount(2);
     format.setSampleFormat(QAudioFormat::Float);
-    const auto device=QMediaDevices::defaultAudioOutput();
     if (!device.isFormatSupported(format)) return false;
     sink=std::make_unique<QAudioSink>(device,format);
     if (sink->isNull()) return false;
-    sink->start([this](QSpan<float> buffer){ render(buffer); });
+    sink->start([this](QSpan<float> buffer){
+        render(buffer);
+        streaming.store(true,std::memory_order_relaxed);
+    });
     return sink->error()==QtAudio::NoError;
 }
 
@@ -69,11 +70,15 @@ void Audio::trigger(Cue cue) {
 }
 
 void Audio::render(QSpan<float> stereo) {
+    const int level=requested.exchange(-1);
+    if (level>=0) { score.start(level); gain=0; }
+    const bool music=playing;
     const int cue=pending.exchange(Silent);
     if (!effects) voices={};
     else if (cue) voices[cursor++%voices.size()]={cue,0};
     for (qsizetype i=0;i<stereo.size();i+=2) {
-        float sample=0;
+        gain=std::clamp(gain+(music ? .001f : -.001f),0.f,1.f);
+        float sample=gain>0 ? score.next()*gain : 0;
         for (auto &voice : voices) {
             const auto &clip=sounds[voice.sound];
             if (voice.offset<clip.size()) sample+=clip[voice.offset++];

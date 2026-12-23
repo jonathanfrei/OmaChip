@@ -4,12 +4,16 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QSettings>
+#include <QMediaDevices>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 
 Backend::Backend(const QString &savePath) : save(savePath) {
     if (save.isEmpty())
         save = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/progress";
     QSettings settings(save+".ini",QSettings::IniFormat);
     sfx=settings.value("effects",true).toBool();
+    soundtrack=settings.value("music",true).toBool();
     audio.enableEffects(sfx);
     QFile file(":/levels.txt");
     if (!file.open(QIODevice::ReadOnly)) qFatal("Missing campaign");
@@ -30,15 +34,23 @@ Backend::Backend(const QString &savePath) : save(savePath) {
 }
 
 void Backend::openAudio() {
-    if (!audio.open()) {
-        error=tr("Audio output unavailable.");
-        emit settingsChanged();
-    }
+    // Device enumeration loads the multimedia plugins. Keep that work out of
+    // the first frame, then create and destroy the sink on the GUI thread.
+    auto *probe=new QFutureWatcher<QAudioDevice>(this);
+    connect(probe,&QFutureWatcher<QAudioDevice>::finished,this,[this,probe] {
+        if (!audio.open(probe->result())) {
+            error=tr("Audio output unavailable.");
+            emit settingsChanged();
+        }
+        probe->deleteLater();
+    });
+    probe->setFuture(QtConcurrent::run([] { return QMediaDevices::defaultAudioOutput(); }));
 }
 
 void Backend::saveSettings() {
     QSettings settings(save+".ini",QSettings::IniFormat);
     settings.setValue("effects",sfx);
+    settings.setValue("music",soundtrack);
     settings.sync();
     if (settings.status()!=QSettings::NoError) error=tr("Could not save audio settings.");
     emit settingsChanged();
@@ -49,6 +61,17 @@ void Backend::toggleEffects() {
     audio.enableEffects(sfx);
     audio.trigger(Audio::Chip);
     saveSettings();
+}
+
+void Backend::toggleMusic() {
+    soundtrack=!soundtrack;
+    setListening(listening);
+    saveSettings();
+}
+
+void Backend::setListening(bool active) {
+    listening=active;
+    audio.playMusic(active && soundtrack);
 }
 
 namespace {
@@ -87,6 +110,7 @@ Audio::Cue eventSound(const Board &before, const Board &after, int command) {
 void Backend::load(int index) {
     if (index<0 || index>cleared || index>=levels.size()) return;
     level = index;
+    audio.select(level);
     const auto map = levels[index].split('\n').mid(2).join("").toLatin1();
     std::copy(map.begin(),map.end(),state.begin());
     chip_start(state.data(),state.size(),100-level*5);

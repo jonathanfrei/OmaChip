@@ -21,6 +21,9 @@ ApplicationWindow {
     property int chosen: 0
     property int setting: 0
     property string previousPanel: ""
+    readonly property bool listening: active && (panel==="settings" || (!panel && !g.status))
+    onListeningChanged: backend.setListening(listening)
+    Component.onCompleted: backend.setListening(listening)
     function settings() {
         if(panel==="settings") panel=previousPanel
         else {
@@ -32,6 +35,7 @@ ApplicationWindow {
     function toggleSetting(row) {
         setting=row
         if(row===0) backend.toggleEffects()
+        else backend.toggleMusic()
     }
     property color bright: pal.bright_cyan || pal.cyan
     property color line: Qt.tint(theme.background,Qt.alpha(theme.foreground,0.22))
@@ -48,6 +52,7 @@ ApplicationWindow {
     function move(d) {
         if(panel==="settings") {
             if(d===2 || d===4) toggleSetting(setting)
+            else setting=1-setting
         } else if(panel==="levels") {
             chosen=Math.max(0, Math.min(9,g.cleared,chosen+(d===1 || d===4 ? -1 : 1)))
         } else if(!panel && !g.status) {
@@ -195,13 +200,13 @@ ApplicationWindow {
                     visible: win.panel==="settings"
                     spacing: 12
                     Repeater {
-                        model: [qsTr("Sound effects")]
+                        model: [qsTr("Sound effects"),qsTr("Music")]
                         Rectangle {
                             id: choice
                             required property int index
                             required property string modelData
                             readonly property bool selected: win.setting===index
-                            readonly property bool checked: backend.effects
+                            readonly property bool checked: index===0 ? backend.effects : backend.music
                             width: 506; height: 56
                             radius: theme.radius
                             color: selected ? theme.accent : win.line
@@ -248,7 +253,7 @@ ApplicationWindow {
                 }
                 Mono {
                     visible: win.panel==="help"
-                    text: qsTr("Arrows / WASD    Move\nSpace / Enter    Pause, resume or confirm\nR                Restart this level\nL                Select level\n? / F1           Toggle help\nEsc              Back or pause\nQ                Quit\n\nCollect every chip, then enter the arrow door.\nThe clock starts on your first move.")
+                    text: qsTr("Arrows / WASD    Move\nSpace / Enter    Pause, resume or confirm\nR                Restart this level\nL                Select level\nF2 / Comma       Audio settings\n? / F1           Toggle help\nEsc              Back or pause\nQ                Quit\n\nCollect every chip, then enter the arrow door.\nThe clock starts on your first move.")
                     lineHeight: 1.25
                 }
                 Tag {

@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test Multimedia)
+find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test Multimedia Concurrent)
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
@@ -27,7 +27,7 @@ target_link_libraries(omachip_core PUBLIC ${CMAKE_BINARY_DIR}/libchip.a)
 add_test(NAME blood_rules COMMAND ${BLOOD} test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/engine)
 target_include_directories(omachip_core PUBLIC src)
 target_link_libraries(omachip_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Multimedia)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Multimedia Qt6::Concurrent)
 target_compile_options(omachip_core PUBLIC -Wall -Wextra)
 
 add_executable(omachip src/main.cpp src/resources.qrc)

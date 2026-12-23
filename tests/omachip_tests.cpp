@@ -183,6 +183,56 @@ private slots:
         }
     }
 
+    void soundtrack() {
+        QSet<QByteArray> intros;
+        for(int level=0;level<10;++level) {
+            Score score;
+            score.start(level);
+            std::array<float,48000> intro{};
+            double energy=0;
+            float peak=0;
+            for(int i=0;i<score.loopFrames();++i) {
+                float s=score.next();
+                if(i<int(intro.size())) intro[i]=s;
+                energy+=s*s;
+                peak=qMax(peak,qAbs(s));
+            }
+            QVERIFY(energy/score.loopFrames()>.0001);
+            QVERIFY(peak<.4f);
+            for(float sample : intro) QCOMPARE(score.next(),sample);
+            intros.insert(QByteArray(reinterpret_cast<const char*>(intro.data()),sizeof(intro)));
+        }
+        QCOMPARE(intros.size(),10);
+    }
+
+    void independentChannels() {
+        Audio audio;
+        audio.select(5);
+        audio.playMusic(true);
+        audio.enableEffects(false);
+        std::array<float,9600> buffer{};
+        audio.render(buffer);
+        QVERIFY(*std::max_element(buffer.begin(),buffer.end())>.01f);
+        audio.playMusic(false);
+        audio.render(buffer);
+        audio.trigger(Audio::Key);
+        audio.render(buffer);
+        QVERIFY(std::all_of(buffer.begin(),buffer.end(),[](float v){return v==0;}));
+        audio.enableEffects(true);
+        audio.trigger(Audio::Key);
+        audio.render(buffer);
+        QVERIFY(*std::max_element(buffer.begin(),buffer.end())>.01f);
+    }
+
+    void audioDevice() {
+        if (!qEnvironmentVariableIsSet("OMACHIP_TEST_DEVICE")) QSKIP("Requires an audio device");
+        QTemporaryDir dir;
+        Backend backend(dir.filePath("progress"));
+        backend.openAudio();
+        QTRY_VERIFY_WITH_TIMEOUT(backend.audioStarted(),10000);
+        QVERIFY(backend.audioError().isEmpty());
+    }
+
     void campaign() {
         QTemporaryDir dir;
         const auto path = dir.filePath("progress");
@@ -429,6 +479,19 @@ private slots:
         QCOMPARE(window->property("panel").toString(),QString("pause"));
         QTest::keyClick(window, Qt::Key_Left);
         QCOMPARE(backend.game()["hero"].toInt(),15);
+        QTest::keyClick(window, Qt::Key_F2);
+        QCOMPARE(window->property("panel").toString(),QString("settings"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(!backend.effects() && backend.music());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(!backend.effects() && !backend.music());
+        QTest::keyClick(window, Qt::Key_Up);
+        QTest::keyClick(window, Qt::Key_Right);
+        Backend saved(dir.filePath("progress"));
+        QVERIFY(saved.effects() && !saved.music());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(window->property("panel").toString(),QString("pause"));
         QTest::keyClick(window, Qt::Key_Space);
         QTest::keyClick(window, Qt::Key_F1);
         QCOMPARE(window->property("panel").toString(),QString("help"));

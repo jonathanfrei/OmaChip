@@ -13,6 +13,7 @@ closing the game discards the current attempt.
 | Space / Enter | Pause, resume, confirm, retry or advance |
 | R | Restart this circuit |
 | L | Level selection |
+| F2 / comma | Audio settings (also clickable in the footer) |
 | ? / F1 | Help |
 | Esc | Back or pause |
 | Q | Quit |
@@ -23,8 +24,8 @@ Ice preserves direction and belts force it. Patrols reverse at obstacles.
 
 ## Build on Omarchy
 
-Requires Blood 0.0.19, LLD, CMake 3.21+, a C++17 compiler, Qt 6 base,
-declarative, SVG and Wayland. From the repository root:
+Requires Blood 0.0.19, LLD, CMake 3.21+, a C++17 compiler, Qt 6.11+ base,
+declarative, multimedia, SVG and Wayland. From the repository root:
 
 ```sh
 bin/test
@@ -38,6 +39,13 @@ owns collision rules, inventory, actors, the countdown and outcomes.
 the highest cleared circuit in the XDG data directory under `omachip/progress`.
 `src/Main.qml` handles controls and the 125 ms tick. `src/Pixels.js` paints
 16-pixel tiles from the active Omarchy palette. The UI is in English.
+
+`src/audio.cpp` synthesizes the effects and mixes them with the ten original
+16-bar loops in `src/score.cpp`. The soundtrack pauses when the game loses
+focus. Settings pauses the clock and keeps the music audible for preview.
+Use Up/Down to choose a row, Space to toggle and Esc to return. Both options
+default to on and are saved separately from progress in `omachip/progress.ini`
+under the XDG data directory.
 
 Maps use nine rows of thirteen cells surrounded by walls. The test suite
 replays a solution for every circuit through the native bridge. In those
