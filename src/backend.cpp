@@ -74,46 +74,13 @@ void Backend::setListening(bool active) {
     audio.playMusic(active && soundtrack);
 }
 
-namespace {
-using Board=std::array<uint8_t,128>;
-Audio::Cue eventSound(const Board &before, const Board &after, int command) {
-    switch (after[125]) {
-    case 1: return Audio::Clear;
-    case 2: return Audio::Crash;
-    case 3: return Audio::Splash;
-    case 4: return Audio::Timeout;
-    }
-    const int old=before[117], pos=after[117];
-    if (old==pos) {
-        if (after[126]!=before[126] && after[126]<=5) return Audio::Alert;
-        return command && !before[124] ? Audio::Bump : Audio::Silent;
-    }
-    switch (before[pos]) {
-    case '*': return after[120] ? Audio::Chip : Audio::Ready;
-    case 'k': case 'b': return Audio::Key;
-    case 'K': case 'B': return Audio::Unlock;
-    case 'u': return Audio::Boots;
-    case 'O': case '=':
-        switch (before[2*pos-old]) {
-        case '+': return Audio::Switch;
-        case '~': return Audio::Bridge;
-        default: return Audio::Push;
-        }
-    case 'i': return Audio::Ice;
-    case 'v': case '>': return Audio::Belt;
-    case '~': return Audio::Wade;
-    default: return Audio::Foot;
-    }
-}
-}
-
 void Backend::load(int index) {
     if (index<0 || index>cleared || index>=levels.size()) return;
     level = index;
     audio.select(level);
     const auto map = levels[index].split('\n').mid(2).join("").toLatin1();
     std::copy(map.begin(),map.end(),state.begin());
-    chip_start(state.data(),state.size(),100-level*5);
+    chip_start(state.data(),state.size(),chip_seconds(level));
     total = state[120];
     emit changed();
 }
@@ -121,9 +88,9 @@ void Backend::load(int index) {
 void Backend::step(int command) {
     if (command<0 || command>4 || state[125]) return;
     const auto before = state;
-    chip_step(state.data(),state.size(),command);
+    const auto cue=chip_step(state.data(),state.size(),command);
     if (blood_last_trap_code()) qFatal("%s",blood_last_trap_msg());
-    audio.trigger(eventSound(before,state,command));
+    audio.trigger(Audio::Cue(cue));
     if (state[125]==1 && level>=cleared) {
         cleared = level+1;
         QSaveFile out(save);

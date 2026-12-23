@@ -32,6 +32,8 @@ target_compile_options(omachip_core PUBLIC -Wall -Wextra)
 
 add_executable(omachip src/main.cpp src/resources.qrc)
 target_link_libraries(omachip PRIVATE omachip_core)
+add_executable(web_audio EXCLUDE_FROM_ALL tools/web_audio.cpp)
+target_link_libraries(web_audio PRIVATE omachip_core)
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()

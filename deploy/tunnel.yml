@@ -1,0 +1,6 @@
+tunnel: d0fbdb6f-648c-403f-b77c-603cb7909c26
+credentials-file: /etc/cloudflared/tunnel.json
+ingress:
+  - hostname: omachip.jonathanfrei.com
+    service: http://web:80
+  - service: http_status:404

@@ -237,17 +237,10 @@ private slots:
         QTemporaryDir dir;
         const auto path = dir.filePath("progress");
         Backend backend(path);
-        const QStringList routes = {
-            "RRRRDDDRRDDDLLULLLRRRDRRURRRRUUUUU",
-            "DDDDDDRRRRUULLUURRUURRDDDDRRRRLLLLUUURRDRRUU",
-            "UUURRRDDDLULDDLDDRUUULURRRRRRDDDRRDUUUURRUULRDDD",
-            "UURRDRDRLUUURUUULRDDDRRURRDDDDLURUUULLUURRRR",
-            "RDDLDDRDULUURRRDDR..RRLUURRUU",
-            "DDRRRDDLLLDDRR...RRUULUULLDDDRRUULUURRRDDDDUUUULUUR",
-            "DDDDDDUURRDDRRRUUUUUULRDDDDRRDDUURRUUUUR",
-            "...RRDDLDDDDLURUURRRUUURRDDDLDDDLURUURRRRDDDLURUUULUURR",
-            "UUUURRDDDDUUUURUULRDDRRDDRDDURUURRRDDUUUUU",
-            "DDDUUURRDRRURRDDRRRDLDLURRDRDDUULUULUURR"};
+        QFile solutions(QFINDTESTDATA("solutions.txt"));
+        QVERIFY(solutions.open(QIODevice::ReadOnly));
+        const auto routes=QString::fromUtf8(solutions.readAll()).trimmed().split('\n');
+        QCOMPARE(routes.size(),backend.game()["names"].toStringList().size());
         backend.load(9);
         QCOMPARE(backend.game()["level"].toInt(),0);
         for (int i=0;i<routes.size();++i) {

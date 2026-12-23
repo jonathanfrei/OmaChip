@@ -39,7 +39,8 @@ ApplicationWindow {
     }
     property color bright: pal.bright_cyan || pal.cyan
     property color line: Qt.tint(theme.background,Qt.alpha(theme.foreground,0.22))
-    property string outcome: [ "",g.level===9 ? qsTr("Campaign complete") : qsTr("Circuit complete"),
+    readonly property bool lastLevel: g.level===g.names.length-1
+    property string outcome: [ "",lastLevel ? qsTr("Campaign complete") : qsTr("Circuit complete"),
                                qsTr("Patrol collision"),qsTr("Lost in water"),qsTr("Time expired") ][g.status]
     onGChanged: board.requestPaint()
     onPalChanged: board.requestPaint()
@@ -54,7 +55,7 @@ ApplicationWindow {
             if(d===2 || d===4) toggleSetting(setting)
             else setting=1-setting
         } else if(panel==="levels") {
-            chosen=Math.max(0, Math.min(9,g.cleared,chosen+(d===1 || d===4 ? -1 : 1)))
+            chosen=Math.max(0, Math.min(g.names.length-1,g.cleared,chosen+(d===1 || d===4 ? -1 : 1)))
         } else if(!panel && !g.status) {
             started=true
             backend.step(d)
@@ -68,7 +69,7 @@ ApplicationWindow {
         if(panel==="settings") toggleSetting(setting)
         else if(panel==="levels") reset(chosen)
         else if(panel) panel=""
-        else if(g.status===1 && g.level===9) selectLevel()
+        else if(g.status===1 && lastLevel) selectLevel()
         else if(g.status) reset(g.level+(g.status===1 ? 1 : 0))
         else panel="pause"
     }
@@ -110,17 +111,19 @@ ApplicationWindow {
         scale: Math.min(win.width/width,win.height/height)
         Image { x: 34; y: 29; source: "qrc:/omachip.svg"; width: 40; height: 40; smooth: false }
         Mono { x: 86; y: 27; text: "OmaChip"; font.pixelSize: 34; font.bold: true; font.letterSpacing: -1 }
-        Tag { x: 305; y: 41; text: qsTr("LEVEL  %1 / 10").arg(String(win.g.level+1).padStart(2,"0")) }
+        Tag { x: 305; y: 41; text: qsTr("LEVEL  %1 / %2").arg(String(win.g.level+1).padStart(2,"0")).arg(win.g.names.length) }
         Mono { x: 478; y: 36; text: win.g.names[win.g.level]; font.pixelSize: 22; font.bold: true }
         Tag { x: 705; y: 41; text: win.panel ? qsTr("PAUSED") : win.g.status ? qsTr("STOPPED") : win.started ? qsTr("RUNNING") : qsTr("READY"); color: win.pal.green }
         Row {
             x: 819; y: 44; spacing: 4
             Repeater {
-                model: 10
+                model: Math.min(10,win.g.names.length)
                 Rectangle {
                     required property int index
                     width: 7; height: 12
-                    color: index<win.g.cleared ? win.pal.green : index===win.g.level ? win.bright : win.line
+                    readonly property int number: Math.floor(win.g.level/10)*10+index
+                    color: number<win.g.cleared ? win.pal.green : number===win.g.level ? win.bright : win.line
+                    opacity: number<win.g.names.length ? 1 : 0
                 }
             }
         }
@@ -227,11 +230,13 @@ ApplicationWindow {
                     }
                     Mono { visible: !!backend.audioError; text: backend.audioError; color: win.pal.red }
                 }
-                Column {
+                ListView {
                     visible: win.panel==="levels"
-                    Repeater {
-                        model: win.g.names
-                        Rectangle {
+                    width: 506; height: 270; clip: true
+                    model: win.g.names
+                    currentIndex: win.chosen
+                    highlightMoveDuration: 0
+                    delegate: Rectangle {
                             required property int index
                             required property string modelData
                             width: 506; height: 27
@@ -247,8 +252,7 @@ ApplicationWindow {
                                 color: parent.index===win.chosen ? theme.accentForeground : theme.foreground
                                 text: parent.index<win.g.cleared ? qsTr("CLEAR") : parent.index>win.g.cleared ? qsTr("LOCKED") : ""
                             }
-                            TapHandler { enabled: index<=win.g.cleared; onTapped: win.reset(index) }
-                        }
+                            TapHandler { enabled: parent.index<=win.g.cleared; onTapped: win.reset(parent.index) }
                     }
                 }
                 Mono {

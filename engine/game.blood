@@ -77,8 +77,7 @@ fn walk(mut s: [u8], d: u8) {
 }
 
 // Commands 1..4 are clockwise from north. Zero advances one 125 ms tick.
-@export("chip_step")
-pub fn step(mut s: [u8], command: u8) {
+fn step(mut s: [u8], command: u8) {
     if s[STATUS] != 0 { return }
     if command != 0 {
         if s[SLIDE] == 0 { walk(mut s, command) }
@@ -96,6 +95,44 @@ pub fn step(mut s: [u8], command: u8) {
     if s[p] == b"."[0] { s[BOT] = p.to_u8() }
     else { s[HEADING] = 6 - s[HEADING] }
     if s[BOT] == s[HERO] { s[STATUS] = 2 }
+}
+
+@export("chip_seconds")
+pub fn seconds(level: u32) -> u8 {
+    if level >= 10 { 60 } else { 100 - level.to_u8() * 5 }
+}
+
+// One event number for both audio players. IDs follow Audio::Cue.
+@export("chip_step")
+pub fn advance(mut s: [u8], command: u8) -> u8 {
+    if s[STATUS] != 0 { return 0 }
+    let old = s[HERO]
+    let time = s[CLOCK]
+    let slide = s[SLIDE]
+    let d = if command == 0 { slide } else { command }
+    let p = if d == 0 { old.to_u64() } else { next_cell(old.to_u64(), d) }
+    let t = s[p]
+    step(mut s, command)
+    if s[STATUS] != 0 { return 14 + s[STATUS] }
+    if s[HERO] == old {
+        if time != s[CLOCK] && s[CLOCK] <= 5 { return 14 }
+        if command != 0 && slide == 0 { return 2 }
+        return 0
+    }
+    if t == b"*"[0] { return if s[CHIPS] == 0 { 4 } else { 3 } }
+    if t == b"k"[0] || t == b"b"[0] { return 5 }
+    if t == b"K"[0] || t == b"B"[0] { return 6 }
+    if t == b"u"[0] { return 7 }
+    if t == b"O"[0] || t == b"="[0] {
+        let dest = s[next_cell(p, d)]
+        if dest == b"="[0] { return 10 }
+        if dest == b"."[0] { return 9 }
+        return 8
+    }
+    if t == b"i"[0] { return 11 }
+    if t == b"v"[0] || t == b">"[0] { return 12 }
+    if t == b"~"[0] { return 13 }
+    1
 }
 
 test "timeout freezes play" {

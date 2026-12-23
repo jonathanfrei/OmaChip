@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build build -j"$(nproc)" --target web_audio
+root=$PWD
+dest=$(mktemp -d "$root/build/assets.XXXXXXXX")
+trap 'rm -rf "$dest"' EXIT
+cp web/* src/levels.txt src/Pixels.js share/omachip.svg "$dest/"
+(
+  cd engine
+  blood build omachip --target wasm32-unknown-unknown --emit cdylib -o "$dest/engine.wasm"
+)
+(
+  cd "$dest"
+  "$root/build/web_audio"
+  for track in *.raw; do
+    ffmpeg -nostdin -loglevel error -f s16le -ar 48000 -ac 1 -i "$track" -codec:a libmp3lame -b:a 96k "${track%.raw}.mp3"
+    rm "$track"
+  done
+  rsvg-convert -b '#0b0401' -w 180 -h 180 omachip.svg > icon.png
+  for file in *.js; do node --check "$file"; done
+)
+node tests/web.mjs "$dest"
+id=$(cd "$dest" && sha256sum * | sha256sum | cut -c1-16)
+sed -i "s/@release@/$id/g" "$dest/index.html"
+mkdir -p build/site/r
+chmod 755 "$dest"
+if [[ ! -d build/site/r/$id ]]; then mv "$dest" "build/site/r/$id"; fi
+cp "build/site/r/$id/index.html" build/site/index.html
+echo "$id" > build/release-id
+echo "Web build $id: python -m http.server -d build/site 8000"

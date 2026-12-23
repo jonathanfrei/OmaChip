@@ -75,10 +75,12 @@ double gate(int i,int length) {
 }
 }
 
+int Score::count() { return sizeof(tunes)/sizeof(tunes[0]); }
+
 void Score::start(int level) {
     *this=Score{};
-    track=level;
-    duration=48000*30/tunes[level].bpm;
+    track=level%count();
+    duration=48000*30/tunes[track].bpm;
 }
 
 void Score::sequence() {

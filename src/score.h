@@ -5,6 +5,7 @@
 // Only the audio callback advances this sequencer.
 class Score {
 public:
+    static int count();
     void start(int level);
     float next();
     int loopFrames() const { return 128*duration; }

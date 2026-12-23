@@ -2,6 +2,17 @@
 
 ![Cold Boot in the Starship theme](preview.png)
 
+**[Play in Safari](https://omachip.jonathanfrei.com/)** · [Design levels](LEVELS.md) · [Publish updates](#release)
+
+Tap or hold the directional buttons, or swipe the board. Rotate the phone
+for side-by-side controls. The first interaction enables audio. Tap the
+sliders to change sound effects and music independently. Safari's Share →
+Add to Home Screen opens the game with standalone controls. An internet
+connection is required to load the game and fetch new music. Safari uses
+the Starship palette and stores unlocks and settings in local storage.
+Desktop and browser saves are independent. Clearing site data resets the
+browser save.
+
 Guide a repair bot through ten timed circuits. Collect every chip and reach
 the arrow door. The clock starts on the first movement command. Switching
 windows pauses play. Clearing a circuit permanently unlocks the next one;
@@ -50,3 +61,51 @@ under the XDG data directory.
 Maps use nine rows of thirteen cells surrounded by walls. The test suite
 replays a solution for every circuit through the native bridge. In those
 routes, U/R/D/L are movement commands and a dot waits one tick.
+
+## Release
+
+Run from the checkout on the Omarchy development machine. The web build
+also requires `wasm-ld`, Node.js 22+, FFmpeg with libmp3lame, `rsvg-convert`,
+and the desktop build dependencies. Publishing requires SSH and rsync to
+`Oracle-Free-VPS`. No DNS changes are necessary for routine updates.
+
+| Command | Result |
+| --- | --- |
+| `bin/test` | Build the native app and run Blood, native campaign and UI tests |
+| `bin/web` | Build the static site and replay every solution in WebAssembly |
+| `bin/release` | Test, publish and verify the website, then install the desktop build locally |
+| `bin/release desktop` | Test and update only the local Omarchy launcher |
+| `bin/release web` | Run tests and publish only the website |
+
+The scripts build the working tree, including uncommitted changes. Review
+changes before publishing. A new desktop build takes effect on relaunch.
+Web assets live at `/r/<content-hash>/`; the root page is uncached.
+Reload Safari to update. Open tabs can finish using their original assets.
+
+For local preview, run `python -m http.server 18472 --bind 127.0.0.1 -d build/site`
+after `bin/web`. With Playwright and its WebKit browser installed, run
+`node tests/mobile.cjs` or `node tests/mobile.cjs https://omachip.jonathanfrei.com/`.
+Set `CHROME` or `WEBKIT` to use an alternate browser executable.
+
+### Hosting and rollback
+
+The VPS uses Docker Compose in `/home/ubuntu/omachip`. Caddy serves `public`
+read-only on loopback port 18473. A dedicated Cloudflare Tunnel publishes
+only the game hostname. The proxied CNAME points to the tunnel UUID in
+`deploy/tunnel.yml` followed by `.cfargotunnel.com`. The credential
+`/home/ubuntu/omachip/tunnel.json` stays on the VPS, outside the public tree.
+Infrastructure updates are separate from game releases: sync `deploy/`
+into that directory and run `docker compose up -d --force-recreate` there.
+
+Publication uploads to `public/r/<hash>` and switches `public/current`
+atomically. A failed public check restores the old link. To manually roll
+back on the VPS, use the previous hash printed by the release command:
+
+```sh
+cd /home/ubuntu/omachip/public
+id=REPLACE_WITH_PREVIOUS_HASH
+test -f "r/$id/index.html" && ln -s "r/$id" rollback && mv -Tf rollback current
+```
+
+Old releases are retained on disk. For a desktop rollback, build the
+previous Git revision with `bin/release desktop`.

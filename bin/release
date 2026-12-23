@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+target=${1:-all}
+case "$target" in all|desktop|web) ;; *) echo 'Usage: bin/release [all|desktop|web]' >&2; exit 2;; esac
+bin/test
+if [[ "$target" != desktop ]]; then
+  bin/web
+  id=$(cat build/release-id)
+  host=${OMACHIP_HOST:-Oracle-Free-VPS}
+  rsync -a "build/site/r/$id/" "$host:omachip/public/r/$id/"
+  ssh "$host" bash -s -- "$id" <<'REMOTE'
+set -euo pipefail
+cd ~/omachip/public
+exec 9>../release.lock
+flock 9
+id=$1
+curl -fsS "http://127.0.0.1:18473/r/$id/engine.wasm" | cmp - "r/$id/engine.wasm"
+old=$(readlink current || true)
+ln -s "r/$id" "next-$$"
+mv -Tf "next-$$" current
+# Cloudflare can inject zone metadata into HTML. Verify the release marker
+# and compare the actual game engine byte-for-byte through the public URL.
+url=https://omachip.jonathanfrei.com
+if ! curl --retry 2 --max-time 15 -fsS "$url/" | grep -F "<base href=\"/r/$id/\">" >/dev/null ||
+   ! curl --retry 2 --max-time 15 -fsS "$url/r/$id/engine.wasm" | cmp - "r/$id/engine.wasm"; then
+  if [[ -n "$old" ]]; then ln -s "$old" "next-$$"; mv -Tf "next-$$" current; else unlink current; fi
+  echo "Public release check failed; reverted $id" >&2
+  exit 1
+fi
+echo "Published $id (previous: $old)"
+REMOTE
+fi
+if [[ "$target" != web ]]; then
+  # Stage the binary before replacing it so running games keep their inode.
+  stage=$(mktemp -d "$HOME/.local/.omachip.XXXXXXXX")
+  trap 'rm -rf "$stage"' EXIT
+  cmake --install build --prefix "$stage"
+  mkdir -p "$HOME/.local/bin"
+  cp -r "$stage/share" "$HOME/.local/"
+  mv -f "$stage/bin/omachip" "$HOME/.local/bin/omachip"
+  echo "Desktop installed. Reopen OmaChip to play."
+fi

@@ -1,0 +1,19 @@
+name: omachip
+services:
+  web:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    volumes:
+      - ./public:/srv:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - 127.0.0.1:18473:80
+  tunnel:
+    image: cloudflare/cloudflared:2026.10.5
+    user: "1001:1001"
+    restart: unless-stopped
+    depends_on: [web]
+    volumes:
+      - ./tunnel.json:/etc/cloudflared/tunnel.json:ro
+      - ./tunnel.yml:/etc/cloudflared/config.yml:ro
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run

@@ -4,7 +4,7 @@
   "Patrol collision": "Patrol collision",
   "Lost in water": "Lost in water",
   "Time expired": "Time expired",
-  "LEVEL  %1 / 10": "LEVEL  %1 / 10",
+  "LEVEL  %1 / %2": "LEVEL  %1 / %2",
   "PAUSED": "PAUSED",
   "STOPPED": "STOPPED",
   "RUNNING": "RUNNING",
