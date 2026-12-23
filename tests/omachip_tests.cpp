@@ -169,6 +169,20 @@ class OmaChipTests : public QObject {
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
 
+    void effects() {
+        Audio audio;
+        std::array<float,9600> buffer{};
+        for (int i=1;i<Audio::Count;++i) {
+            audio.trigger(Audio::Cue(i));
+            audio.render(buffer);
+            QVERIFY(*std::max_element(buffer.begin(),buffer.end())>.01f);
+            audio.enableEffects(false);
+            audio.render(buffer);
+            QVERIFY(std::all_of(buffer.begin(),buffer.end(),[](float v){return v==0;}));
+            audio.enableEffects(true);
+        }
+    }
+
     void campaign() {
         QTemporaryDir dir;
         const auto path = dir.filePath("progress");

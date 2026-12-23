@@ -3,10 +3,14 @@
 #include <QDir>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QSettings>
 
 Backend::Backend(const QString &savePath) : save(savePath) {
     if (save.isEmpty())
         save = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/progress";
+    QSettings settings(save+".ini",QSettings::IniFormat);
+    sfx=settings.value("effects",true).toBool();
+    audio.enableEffects(sfx);
     QFile file(":/levels.txt");
     if (!file.open(QIODevice::ReadOnly)) qFatal("Missing campaign");
     levels = QString::fromUtf8(file.readAll()).trimmed().split("\n\n");
@@ -25,6 +29,61 @@ Backend::Backend(const QString &savePath) : save(savePath) {
     load(qMin(cleared, int(levels.size()-1)));
 }
 
+void Backend::openAudio() {
+    if (!audio.open()) {
+        error=tr("Audio output unavailable.");
+        emit settingsChanged();
+    }
+}
+
+void Backend::saveSettings() {
+    QSettings settings(save+".ini",QSettings::IniFormat);
+    settings.setValue("effects",sfx);
+    settings.sync();
+    if (settings.status()!=QSettings::NoError) error=tr("Could not save audio settings.");
+    emit settingsChanged();
+}
+
+void Backend::toggleEffects() {
+    sfx=!sfx;
+    audio.enableEffects(sfx);
+    audio.trigger(Audio::Chip);
+    saveSettings();
+}
+
+namespace {
+using Board=std::array<uint8_t,128>;
+Audio::Cue eventSound(const Board &before, const Board &after, int command) {
+    switch (after[125]) {
+    case 1: return Audio::Clear;
+    case 2: return Audio::Crash;
+    case 3: return Audio::Splash;
+    case 4: return Audio::Timeout;
+    }
+    const int old=before[117], pos=after[117];
+    if (old==pos) {
+        if (after[126]!=before[126] && after[126]<=5) return Audio::Alert;
+        return command && !before[124] ? Audio::Bump : Audio::Silent;
+    }
+    switch (before[pos]) {
+    case '*': return after[120] ? Audio::Chip : Audio::Ready;
+    case 'k': case 'b': return Audio::Key;
+    case 'K': case 'B': return Audio::Unlock;
+    case 'u': return Audio::Boots;
+    case 'O': case '=':
+        switch (before[2*pos-old]) {
+        case '+': return Audio::Switch;
+        case '~': return Audio::Bridge;
+        default: return Audio::Push;
+        }
+    case 'i': return Audio::Ice;
+    case 'v': case '>': return Audio::Belt;
+    case '~': return Audio::Wade;
+    default: return Audio::Foot;
+    }
+}
+}
+
 void Backend::load(int index) {
     if (index<0 || index>cleared || index>=levels.size()) return;
     level = index;
@@ -40,6 +99,7 @@ void Backend::step(int command) {
     const auto before = state;
     chip_step(state.data(),state.size(),command);
     if (blood_last_trap_code()) qFatal("%s",blood_last_trap_msg());
+    audio.trigger(eventSound(before,state,command));
     if (state[125]==1 && level>=cleared) {
         cleared = level+1;
         QSaveFile out(save);

@@ -56,17 +56,17 @@ function draw(ctx, game, palette) {
         case 'K': case 'B': case 'k': case 'b': {
             const round = t.toLowerCase()==='k'
             const ink = round ? gold : ice
-            const lock = t===t.toUpperCase()
-            if (lock) {
-                box(1,1,13,14,ink,.45)
-                box(2,2,11,12,bg)
-                box(3,3,9,10,ink)
-                box(7,8,1,3,bg)
-            }
-            sprite(round ? [".xxx.","xxxxx","xx.xx","xxxxx",".xxx."] :
-                           ["xxxxx","x...x","x...x","x...x","xxxxx"],
-                   {x:lock ? bg : ink},lock ? 5 : 2,5)
-            if (!lock) {
+            if (t===t.toUpperCase()) {
+                // Match the key bow with the shackle, leaving the keyhole open.
+                sprite(round ? ["..xxxxx..",".xxxxxxx.","xxx...xxx","xx.....xx","xx.....xx"] :
+                               ["xxxxxxxxx","xxxxxxxxx","xx.....xx","xx.....xx","xx.....xx"],
+                       {x:ink},3,1)
+                box(1,6,13,9,ink)
+                box(2,6,11,1,fg,.5)
+                sprite([".xxx.","xxxxx","xxxxx",".xxx.","..x..",".xxx.",".xxx."],{x:bg},5,7)
+            } else {
+                sprite(round ? [".xxx.","xxxxx","xx.xx","xxxxx",".xxx."] :
+                               ["xxxxx","x...x","x...x","x...x","xxxxx"],{x:ink},2,5)
                 box(7,7,7,1,ink)
                 box(10,8,1,2,ink)
                 box(13,8,1,2,ink)

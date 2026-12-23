@@ -19,6 +19,20 @@ ApplicationWindow {
     property string panel: ""
     property bool started: false
     property int chosen: 0
+    property int setting: 0
+    property string previousPanel: ""
+    function settings() {
+        if(panel==="settings") panel=previousPanel
+        else {
+            previousPanel=panel
+            setting=0
+            panel="settings"
+        }
+    }
+    function toggleSetting(row) {
+        setting=row
+        if(row===0) backend.toggleEffects()
+    }
     property color bright: pal.bright_cyan || pal.cyan
     property color line: Qt.tint(theme.background,Qt.alpha(theme.foreground,0.22))
     property string outcome: [ "",g.level===9 ? qsTr("Campaign complete") : qsTr("Circuit complete"),
@@ -32,7 +46,9 @@ ApplicationWindow {
         backend.load(n)
     }
     function move(d) {
-        if(panel==="levels") {
+        if(panel==="settings") {
+            if(d===2 || d===4) toggleSetting(setting)
+        } else if(panel==="levels") {
             chosen=Math.max(0, Math.min(9,g.cleared,chosen+(d===1 || d===4 ? -1 : 1)))
         } else if(!panel && !g.status) {
             started=true
@@ -44,7 +60,8 @@ ApplicationWindow {
         panel=panel==="levels" ? "" : "levels"
     }
     function confirm() {
-        if(panel==="levels") reset(chosen)
+        if(panel==="settings") toggleSetting(setting)
+        else if(panel==="levels") reset(chosen)
         else if(panel) panel=""
         else if(g.status===1 && g.level===9) selectLevel()
         else if(g.status) reset(g.level+(g.status===1 ? 1 : 0))
@@ -60,7 +77,11 @@ ApplicationWindow {
     Shortcut { sequences: ["Down","S"]; onActivated: win.move(3) }
     Shortcut { sequences: ["Left","A"]; onActivated: win.move(4) }
     Shortcut { sequences: ["Space","Return","Enter"]; autoRepeat: false; onActivated: win.confirm() }
-    Shortcut { sequence: "Escape"; onActivated: win.panel=win.panel || win.g.status ? "" : "pause" }
+    Shortcut { sequence: "Escape"; onActivated: {
+        if(win.panel==="settings") win.settings()
+        else win.panel=win.panel || win.g.status ? "" : "pause"
+    } }
+    Shortcut { sequences: ["F2",","]; autoRepeat: false; onActivated: win.settings() }
     Shortcut { sequence: "L"; onActivated: win.selectLevel() }
     Shortcut { sequences: ["?","F1"]; onActivated: win.panel=win.panel==="help" ? "" : "help" }
     Shortcut { sequence: "R"; onActivated: win.reset(win.g.level) }
@@ -150,7 +171,13 @@ ApplicationWindow {
         Rule { x: 34; y: 561; width: 892 }
         Mono {
             x: 34; y: 580; font.pixelSize: 15
-            text: qsTr("↑ ↓ ← →  Move       Space  Pause       R  Retry       L  Levels       ?  Help       Q  Quit")
+            text: qsTr("↑ ↓ ← →  Move    Space  Pause    R  Retry    L  Levels    ?  Help    Q  Quit")
+        }
+        Tag {
+            x: 790; y: 580
+            text: qsTr("F2 Settings")
+            TapHandler { onTapped: win.settings() }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
         Rectangle {
             visible: !!win.panel || !!win.g.status
@@ -161,8 +188,39 @@ ApplicationWindow {
                 anchors.centerIn: parent; width: 506; spacing: 18
                 Mono {
                     font.pixelSize: 28; font.bold: true
-                    text: win.panel==="levels" ? qsTr("Select circuit") : win.panel==="help" ? qsTr("Controls") :
+                    text: win.panel==="settings" ? qsTr("Settings") : win.panel==="levels" ? qsTr("Select circuit") : win.panel==="help" ? qsTr("Controls") :
                           win.panel==="pause" ? qsTr("Paused") : win.outcome
+                }
+                Column {
+                    visible: win.panel==="settings"
+                    spacing: 12
+                    Repeater {
+                        model: [qsTr("Sound effects")]
+                        Rectangle {
+                            id: choice
+                            required property int index
+                            required property string modelData
+                            readonly property bool selected: win.setting===index
+                            readonly property bool checked: backend.effects
+                            width: 506; height: 56
+                            radius: theme.radius
+                            color: selected ? theme.accent : win.line
+                            Mono {
+                                x: 18; anchors.verticalCenter: parent.verticalCenter
+                                color: choice.selected ? theme.accentForeground : theme.foreground
+                                text: choice.modelData
+                            }
+                            Mono {
+                                x: 409; anchors.verticalCenter: parent.verticalCenter
+                                color: choice.selected ? theme.accentForeground : theme.foreground
+                                text: choice.checked ? qsTr("[ ON  ]") : qsTr("[ OFF ]")
+                                font.bold: true
+                            }
+                            TapHandler { onTapped: win.toggleSetting(choice.index) }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        }
+                    }
+                    Mono { visible: !!backend.audioError; text: backend.audioError; color: win.pal.red }
                 }
                 Column {
                     visible: win.panel==="levels"
@@ -194,7 +252,8 @@ ApplicationWindow {
                     lineHeight: 1.25
                 }
                 Tag {
-                    text: win.panel==="levels" ? qsTr("↑ ↓  Choose    Enter  Play    Esc  Back") :
+                    text: win.panel==="settings" ? qsTr("↑ ↓  Choose    Space  Toggle    Esc  Back") :
+                          win.panel==="levels" ? qsTr("↑ ↓  Choose    Enter  Play    Esc  Back") :
                           win.panel ? qsTr("Space  Resume") : win.g.status!==1 ? qsTr("Space  Retry") :
                           win.g.level===9 ? qsTr("Space  Level select") : qsTr("Space  Next level")
                 }

@@ -34,6 +34,8 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
+        QTimer::singleShot(0,&backend,&Backend::openAudio);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
