@@ -1,0 +1,4 @@
+Package {
+    name: "omachip"
+    ffi: Ffi { symbols: ["chip_*"] }
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OmaChip
+Comment=Collect chips and solve ten timed circuit puzzles
+Exec=omachip
+Icon=omachip
+Terminal=false
+Categories=Game;LogicGame;
+StartupWMClass=omachip
