@@ -5,8 +5,8 @@
 **[Play in Safari](https://omachip.jonathanfrei.com/)** · [Design levels](LEVELS.md) · [Publish updates](#release)
 
 Tap or hold the directional buttons, or swipe the board. Rotate the phone
-for side-by-side controls. The first interaction enables audio. Tap the
-sliders to change sound effects and music independently. Safari's Share →
+for side-by-side controls. The first interaction enables audio. Tap
+Pause → Settings to change sound effects and music independently. Safari's Share →
 Add to Home Screen opens the game with standalone controls. An internet
 connection is required to load the game and fetch new music. Safari uses
 the Starship palette and stores unlocks and settings in local storage.
@@ -14,7 +14,7 @@ Desktop and browser saves are independent. Clearing site data resets the
 browser save.
 
 After a relaunch, tap a control to enable Safari audio. If iOS interrupts
-playback, Settings → Restart audio rebuilds the audio session without
+playback, Pause → Settings → Restart audio rebuilds the audio session without
 restarting the level or changing either sound preference.
 
 Guide a repair bot through ten timed circuits. Collect every chip and reach

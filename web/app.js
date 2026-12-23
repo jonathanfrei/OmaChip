@@ -123,7 +123,6 @@ async function run() {
     audio()
   }
   dialog.oncancel=e=>{e.preventDefault(); if(panel!=='result') $('back').click()}
-  $('settings').onclick=()=>show('settings')
   $('title').onclick=$('levels').onclick=()=>show('levels')
   $('pause').onclick=()=>show('pause')
   $('retry').onclick=()=>reset(index)
