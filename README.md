@@ -13,6 +13,10 @@ the Starship palette and stores unlocks and settings in local storage.
 Desktop and browser saves are independent. Clearing site data resets the
 browser save.
 
+After a relaunch, tap a control to enable Safari audio. If iOS interrupts
+playback, Settings → Restart audio rebuilds the audio session without
+restarting the level or changing either sound preference.
+
 Guide a repair bot through ten timed circuits. Collect every chip and reach
 the arrow door. The clock starts on the first movement command. Switching
 windows pauses play. Clearing a circuit permanently unlocks the next one;
@@ -86,6 +90,8 @@ For local preview, run `python -m http.server 18472 --bind 127.0.0.1 -d build/si
 after `bin/web`. With Playwright and its WebKit browser installed, run
 `node tests/mobile.cjs` or `node tests/mobile.cjs https://omachip.jonathanfrei.com/`.
 Set `CHROME` or `WEBKIT` to use an alternate browser executable.
+`node tests/audio-relaunch.cjs` accepts the same optional URL and exercises
+cold relaunch with saved progress, interrupted downloads and audio recovery.
 
 ### Hosting and rollback
 

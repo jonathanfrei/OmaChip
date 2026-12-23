@@ -17,7 +17,7 @@ async function check() {
       const start=AudioBufferSourceNode.prototype.start
       AudioBufferSourceNode.prototype.start=function(...args) {
         const result=start.apply(this,args)
-        if(this.buffer?.length) window.audioChecks[this.loop?'music':'effects']++
+        if(this.buffer?.length>1) window.audioChecks[this.loop?'music':'effects']++
         return result
       }
     })

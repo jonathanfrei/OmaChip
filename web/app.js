@@ -1,5 +1,5 @@
 import {createEngine} from './engine.mjs'
-import {cue,listen,unlock} from './audio.js'
+import {cue,listen,unlock,restartAudio} from './audio.js'
 
 const $=id=>document.getElementById(id)
 const dialog=document.querySelector('dialog'), canvas=document.querySelector('canvas')
@@ -98,9 +98,11 @@ async function run() {
           value.textContent=prefs[key]?'ON':'OFF'
           save()
           audio()
+          if(prefs[key]) unlock()
           if(key==='effects') cue(3)
         },prefs[key]?'ON':'OFF')
       }
+      option('Restart audio',restartAudio)
     } else if(mode==='pause') {
       const help=document.createElement('p')
       help.textContent='Swipe the board or hold a direction to move. Collect all the chips, then enter the arrow door.'
@@ -169,8 +171,11 @@ async function run() {
     if(held) swipe=[e.clientX,e.clientY]
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture']) window.addEventListener(event,stop)
-  for(const event of ['pointerdown','touchend','keydown','click']) {
-    document.addEventListener(event,()=>{if(window.AudioContext) unlock()},{capture:true,passive:true})
+  for(const event of ['pointerdown','pointerup','touchend','keydown','click']) {
+    document.addEventListener(event,e=>{
+      if(e.type==='pointerdown' && e.pointerType==='touch') return
+      if(window.AudioContext) unlock()
+    },{capture:true,passive:true})
   }
   const keys={arrowup:1,w:1,arrowright:2,d:2,arrowdown:3,s:3,arrowleft:4,a:4}
   window.onkeydown=e=>{
