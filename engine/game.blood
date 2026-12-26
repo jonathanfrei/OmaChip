@@ -1,37 +1,48 @@
 namespace omachip
 
-// The first 117 bytes are terrain. Actors stay separate so a patrol
-// crossing a junction never erases a pickup or a pressure plate.
-const HERO: u64 = 117
-const BOT: u64 = 118
-const HEADING: u64 = 119
-const CHIPS: u64 = 120
-const GOLD: u64 = 121
-const BLUE: u64 = 122
-const BOOTS: u64 = 123
-const SLIDE: u64 = 124
-const STATUS: u64 = 125
-const CLOCK: u64 = 126
-const PHASE: u64 = 127
+// Up to 255 terrain bytes followed by the actor and inventory registers.
+// Position zero is always a boundary wall, so it can mean "no patrol".
+const HERO: u64 = 255
+const BOT: u64 = 256
+const HEADING: u64 = 257
+const CHIPS: u64 = 258
+const GOLD: u64 = 259
+const BLUE: u64 = 260
+const BOOTS: u64 = 261
+const SLIDE: u64 = 262
+const STATUS: u64 = 263
+const CLOCK: u64 = 264
+const WIDTH: u64 = 265
+const COOL: u64 = 266
+const DRONE: u64 = 267
+const VERTICAL: u64 = 268
+const PHASE: u64 = 269
 
 @export("chip_start")
-pub fn start(mut s: [u8], seconds: u8) {
-    for i in HERO..128 { s[i] = 0 }
+pub fn start(mut s: [u8], seconds: u8, width: u8) {
+    for i in HERO..270 { s[i] = 0 }
+    s[WIDTH] = width
+    s[VERTICAL] = 3
     s[CLOCK] = seconds
     s[HEADING] = 2
     for i in 0..HERO {
         if s[i] == b"*"[0] { s[CHIPS] += 1 }
-        if s[i] == b"@"[0] || s[i] == b"!"[0] {
-            let slot = if s[i] == b"@"[0] { HERO } else { BOT }
+        if s[i] == b"@"[0] || s[i] == b"!"[0] || s[i] == b"^"[0] {
+            let slot = if s[i] == b"@"[0] { HERO } else if s[i] == b"!"[0] { BOT } else { DRONE }
             s[slot] = i.to_u8()
             s[i] = b"."[0]
         }
     }
 }
 
-fn next_cell(p: u64, d: u8) -> u64 {
-    if d == 1 { p - 13 } else if d == 2 { p + 1 }
-    else if d == 3 { p + 13 } else { p - 1 }
+fn next_cell(s: [u8], p: u64, d: u8) -> u64 {
+    let width = s[WIDTH].to_u64()
+    if d == 1 { p - width } else if d == 2 { p + 1 }
+    else if d == 3 { p + width } else { p - 1 }
+}
+
+fn occupied(s: [u8], p: u64) -> bool {
+    p == s[BOT].to_u64() || p == s[DRONE].to_u64()
 }
 
 fn powered(s: [u8]) -> bool {
@@ -42,15 +53,16 @@ fn powered(s: [u8]) -> bool {
 }
 
 fn walk(mut s: [u8], d: u8) {
-    let p = next_cell(s[HERO].to_u64(), d)
+    let old = s[HERO].to_u64()
+    let p = next_cell(s, old, d)
     let t = s[p]
-    if t == b"#"[0] { return }
+    if t == b"#"[0] || t == b"A"[0] { return }
     if t == b"|"[0] && !powered(s) { return }
     if t == b"E"[0] && s[CHIPS] > 0 { return }
-    if p == s[BOT].to_u64() { s[STATUS] = 2; return }
+    if occupied(s, p) { s[STATUS] = 2; return }
     if t == b"O"[0] || t == b"="[0] {
-        let q = next_cell(p, d)
-        if q == s[BOT].to_u64() { return }
+        let q = next_cell(s, p, d)
+        if occupied(s, q) { return }
         let dest = s[q]
         if dest == b"."[0] { s[q] = b"O"[0] }
         else if dest == b"~"[0] { s[q] = b"."[0] }
@@ -68,12 +80,38 @@ fn walk(mut s: [u8], d: u8) {
     if t == b"k"[0] { s[GOLD] += 1; s[p] = b"."[0] }
     if t == b"b"[0] { s[BLUE] += 1; s[p] = b"."[0] }
     if t == b"u"[0] { s[BOOTS] = 1; s[p] = b"."[0] }
+    if t == b"c"[0] { s[COOL] += 1; s[p] = b"."[0] }
+    if t == b"X"[0] {
+        if s[COOL] == 0 { s[STATUS] = 5 }
+        else { s[COOL] -= 1; s[p] = b"."[0] }
+    }
+    if t == b"s"[0] {
+        for i in 0..HERO {
+            if s[i] == b"A"[0] { s[i] = b"a"[0] }
+            else if s[i] == b"a"[0] { s[i] = b"A"[0] }
+        }
+    }
+    if t == b"p"[0] {
+        for i in 0..HERO {
+            if i != p && s[i] == t { p = i; break }
+        }
+    }
+    // A blocked attempt above must not destroy the square under the player.
+    if s[old] == b"%"[0] { s[old] = b"#"[0] }
     if t == b"~"[0] && s[BOOTS] == 0 { s[STATUS] = 3 }
     if t == b"E"[0] { s[STATUS] = 1 }
     s[HERO] = p.to_u8()
     if t == b"i"[0] { s[SLIDE] = d }
     if t == b">"[0] { s[SLIDE] = 2 }
     if t == b"v"[0] { s[SLIDE] = 3 }
+}
+
+fn patrol(mut s: [u8], actor: u64, heading: u64) {
+    if s[actor] == 0 { return }
+    let p = next_cell(s, s[actor].to_u64(), s[heading])
+    if s[p] == b"."[0] && !occupied(s, p) { s[actor] = p.to_u8() }
+    else { s[heading] = (s[heading] + 1) % 4 + 1 }
+    if s[actor] == s[HERO] { s[STATUS] = 2 }
 }
 
 // Commands 1..4 are clockwise from north. Zero advances one 125 ms tick.
@@ -90,16 +128,16 @@ fn step(mut s: [u8], command: u8) {
     }
     let drift = s[SLIDE]
     if drift != 0 { s[SLIDE] = 0; walk(mut s, drift) }
-    if s[STATUS] != 0 || s[BOT] == 0 || s[PHASE] % 4 != 0 { return }
-    let p = next_cell(s[BOT].to_u64(), s[HEADING])
-    if s[p] == b"."[0] { s[BOT] = p.to_u8() }
-    else { s[HEADING] = 6 - s[HEADING] }
-    if s[BOT] == s[HERO] { s[STATUS] = 2 }
+    if s[STATUS] != 0 || s[PHASE] % 4 != 0 { return }
+    patrol(mut s, BOT, HEADING)
+    if s[STATUS] == 0 { patrol(mut s, DRONE, VERTICAL) }
 }
 
 @export("chip_seconds")
 pub fn seconds(level: u32) -> u8 {
-    if level >= 10 { 60 } else { 100 - level.to_u8() * 5 }
+    if level >= 18 { 120 } else if level >= 15 { 105 }
+    else if level >= 12 { 90 } else if level >= 10 { 75 }
+    else { 100 - level.to_u8() * 5 }
 }
 
 // One event number for both audio players. IDs follow Audio::Cue.
@@ -110,9 +148,10 @@ pub fn advance(mut s: [u8], command: u8) -> u8 {
     let time = s[CLOCK]
     let slide = s[SLIDE]
     let d = if command == 0 { slide } else { command }
-    let p = if d == 0 { old.to_u64() } else { next_cell(old.to_u64(), d) }
+    let p = if d == 0 { old.to_u64() } else { next_cell(s, old.to_u64(), d) }
     let t = s[p]
     step(mut s, command)
+    if s[STATUS] == 5 { return 19 }
     if s[STATUS] != 0 { return 14 + s[STATUS] }
     if s[HERO] == old {
         if time != s[CLOCK] && s[CLOCK] <= 5 { return 14 }
@@ -123,8 +162,13 @@ pub fn advance(mut s: [u8], command: u8) -> u8 {
     if t == b"k"[0] || t == b"b"[0] { return 5 }
     if t == b"K"[0] || t == b"B"[0] { return 6 }
     if t == b"u"[0] { return 7 }
+    if t == b"c"[0] { return 20 }
+    if t == b"s"[0] { return 21 }
+    if t == b"p"[0] { return 5 }
+    if t == b"X"[0] { return 9 }
+    if t == b"%"[0] { return 22 }
     if t == b"O"[0] || t == b"="[0] {
-        let dest = s[next_cell(p, d)]
+        let dest = s[next_cell(s, p, d)]
         if dest == b"="[0] { return 10 }
         if dest == b"."[0] { return 9 }
         return 8
@@ -136,8 +180,8 @@ pub fn advance(mut s: [u8], command: u8) -> u8 {
 }
 
 test "timeout freezes play" {
-    let s = [0u8; 128]
-    start(mut s, 1)
+    let s = [0u8; 270]
+    start(mut s, 1, 13)
     for i in 0..8 { step(mut s, 0) }
     assert s[STATUS] == 4
     step(mut s, 2)
@@ -145,13 +189,13 @@ test "timeout freezes play" {
 }
 
 test "locks consume the right key and the exit requires every chip" {
-    let s = [0u8; 128]
+    let s = [0u8; 270]
     s[14] = b"@"[0]
     s[15] = b"k"[0]
     s[16] = b"K"[0]
     s[17] = b"E"[0]
     s[18] = b"*"[0]
-    start(mut s, 30)
+    start(mut s, 30, 13)
     step(mut s, 2)
     assert s[GOLD] == 1
     step(mut s, 2)
@@ -161,15 +205,57 @@ test "locks consume the right key and the exit requires every chip" {
 }
 
 test "unprotected water and patrol collisions end the run" {
-    let s = [0u8; 128]
+    let s = [0u8; 270]
     s[14] = b"@"[0]
     s[15] = b"~"[0]
-    start(mut s, 30)
+    start(mut s, 30, 13)
     step(mut s, 2)
     assert s[STATUS] == 3
     s[14] = b"!"[0]
     s[15] = b"@"[0]
-    start(mut s, 30)
+    start(mut s, 30, 13)
     for i in 0..4 { step(mut s, 0) }
     assert s[STATUS] == 2
+}
+
+test "heat, coolant and cracked tiles are one-way resources" {
+    let s = [0u8; 270]
+    for i in 0..270 { s[i] = b"." [0] }
+    s[14] = b"@" [0]
+    s[15] = b"c" [0]
+    s[16] = b"X" [0]
+    s[17] = b"%" [0]
+    s[18] = b"E" [0]
+    start(mut s, 30, 13)
+    step(mut s, 2)
+    assert s[COOL] == 1
+    step(mut s, 2)
+    assert s[STATUS] == 0 && s[COOL] == 0
+    step(mut s, 2)
+    assert s[HERO] == 17
+    step(mut s, 4)
+    assert s[17] == b"#" [0] && s[HERO] == 16
+}
+test "bolts swap gates and teleporters pair up" {
+    let s = [0u8; 270]
+    for i in 0..270 { s[i] = b"." [0] }
+    s[14] = b"@" [0]
+    s[15] = b"s" [0]
+    s[16] = b"A" [0]
+    s[20] = b"p" [0]
+    s[21] = b"p" [0]
+    start(mut s, 30, 13)
+    step(mut s, 2)
+    assert s[16] == b"a" [0]
+    step(mut s, 2)
+    assert s[HERO] == 16
+}
+test "unshielded heat ends the run" {
+    let s = [0u8; 270]
+    for i in 0..270 { s[i] = b"." [0] }
+    s[14] = b"@" [0]
+    s[15] = b"X" [0]
+    start(mut s, 30, 13)
+    step(mut s, 2)
+    assert s[STATUS] == 5
 }

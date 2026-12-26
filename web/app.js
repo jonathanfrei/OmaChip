@@ -8,7 +8,7 @@ const palette={background:'#0b0401',foreground:'#edddc3',accent:'#537cbb',cyan:'
   yellow:'#f9e68a',blue:'#537cbb',bright_red:'#d79545',green:'#efcf84',orange:'#b88654'}
 
 async function run() {
-  const {state:s,levels,load,step}=await createEngine(...await Promise.all([
+  const {state,registers:s,levels,load,step}=await createEngine(...await Promise.all([
     fetch('engine.wasm').then(r=>r.arrayBuffer()),fetch('levels.txt').then(r=>r.text())
   ]))
   const prefs={cleared:0,music:true,effects:true}
@@ -22,23 +22,25 @@ async function run() {
   const pad2=n=>String(n).padStart(2,'0')
   const last=()=>index===levels.length-1
   function audio() {
-    listen(index,!document.hidden && (panel==='settings' || (!panel && !s[125])),prefs)
+    listen(index,!document.hidden && (panel==='settings' || (!panel && !s[8])),prefs)
   }
   function paint() {
-    window.draw(context,{tiles:String.fromCharCode(...s.subarray(0,117)),hero:s[117],
-      bot:s[118],remaining:s[120]},palette)
-    $('chips').textContent=`${total-s[120]}/${total}`
-    $('gold').textContent=`○ ${s[121]}`
-    $('blue').textContent=`□ ${s[122]}`
-    $('boots').classList.toggle('on',!!s[123])
-    $('clock').textContent=`${Math.floor(s[126]/60)}:${pad2(s[126]%60)}`
-    $('clock').classList.toggle('low',s[126]<=15)
+    window.draw(context,{tiles:String.fromCharCode(...state.subarray(0,levels[index].tiles.length)),
+      hero:s[0],bot:s[1],remaining:s[3],width:s[10],drone:s[12]},palette)
+    $('chips').textContent=`${total-s[3]}/${total}`
+    $('gold').textContent=`○ ${s[4]}`
+    $('blue').textContent=`□ ${s[5]}`
+    $('boots').classList.toggle('on',!!s[6])
+    $('coolant').hidden=!levels[index].tiles.includes('c')
+    $('coolant').textContent=`COOL ${s[11]}`
+    $('clock').textContent=`${Math.floor(s[9]/60)}:${pad2(s[9]%60)}`
+    $('clock').classList.toggle('low',s[9]<=15)
   }
   function reset(n) {
     stop()
     index=n
     load(n)
-    total=s[120]
+    total=s[3]
     started=false
     $('name').textContent=levels[n].name
     $('hint').textContent=levels[n].hint
@@ -47,15 +49,15 @@ async function run() {
     close()
   }
   function advance(dir) {
-    if(panel || s[125] || document.hidden) return
+    if(panel || s[8] || document.hidden) return
     if(dir) started=true
     if(!started) return
-    const oldTime=s[126],bot=s[118]
+    const oldTime=s[9],bot=s[1],drone=s[12]
     const event=step(dir)
     cue(event)
-    if(event || oldTime!==s[126] || bot!==s[118]) paint()
-    if(s[125]) {
-      if(s[125]===1) {
+    if(event || oldTime!==s[9] || bot!==s[1] || drone!==s[12]) paint()
+    if(s[8]) {
+      if(s[8]===1) {
         prefs.cleared=Math.max(prefs.cleared,index+1)
         save()
       }
@@ -82,8 +84,8 @@ async function run() {
     stop()
     const previous=panel
     panel=mode
-    const results=['',last()?'Campaign complete':'Circuit complete','Patrol collision','Lost in water','Time expired']
-    $('heading').textContent={pause:'Paused',levels:'Select level',settings:'Settings',result:results[s[125]]}[mode]
+    const results=['',last()?'Campaign complete':'Circuit complete','Patrol collision','Lost in water','Time expired','Overheated']
+    $('heading').textContent={pause:'Paused',levels:'Select level',settings:'Settings',result:results[s[8]]}[mode]
     $('options').replaceChildren()
     const back=$('back')
     back.textContent=previous==='pause'?'Back':'Resume'
@@ -111,7 +113,7 @@ async function run() {
       option('Settings',()=>show('settings'))
       option('Restart level',()=>reset(index))
     } else {
-      const won=s[125]===1
+      const won=s[8]===1
       back.textContent=won ? last()?'Choose level':'Next level' : 'Retry'
       back.onclick=()=>{
         if(won && last()) { reset(index); show('levels') }

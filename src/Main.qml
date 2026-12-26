@@ -41,7 +41,7 @@ ApplicationWindow {
     property color line: Qt.tint(theme.background,Qt.alpha(theme.foreground,0.22))
     readonly property bool lastLevel: g.level===g.names.length-1
     property string outcome: [ "",lastLevel ? qsTr("Campaign complete") : qsTr("Circuit complete"),
-                               qsTr("Patrol collision"),qsTr("Lost in water"),qsTr("Time expired") ][g.status]
+                               qsTr("Patrol collision"),qsTr("Lost in water"),qsTr("Time expired"),qsTr("Overheated") ][g.status]
     onGChanged: board.requestPaint()
     onPalChanged: board.requestPaint()
     onActiveChanged: if (!active && started && !panel && !g.status) panel="pause"
@@ -169,7 +169,11 @@ ApplicationWindow {
             Tag { text: qsTr("INVENTORY") }
             Mono { text: qsTr("○ Key  %1").arg(win.g.gold); color: win.pal.yellow }
             Mono { text: qsTr("□ Key  %1").arg(win.g.blue); color: win.bright }
-            Mono { text: win.g.boots ? qsTr("Boots  ON") : qsTr("Boots  —") }
+            Row {
+                spacing: 18
+                Mono { text: win.g.boots ? qsTr("Boots  ON") : qsTr("Boots  —") }
+                Mono { visible: win.g.level>=10; text: qsTr("Cool  %1").arg(win.g.coolant); color: win.bright }
+            }
             Rule {}
             Mono {
                 width: 220; wrapMode: Text.WordWrap; lineHeight: 1.12
@@ -264,7 +268,7 @@ ApplicationWindow {
                     text: win.panel==="settings" ? qsTr("↑ ↓  Choose    Space  Toggle    Esc  Back") :
                           win.panel==="levels" ? qsTr("↑ ↓  Choose    Enter  Play    Esc  Back") :
                           win.panel ? qsTr("Space  Resume") : win.g.status!==1 ? qsTr("Space  Retry") :
-                          win.g.level===9 ? qsTr("Space  Level select") : qsTr("Space  Next level")
+                          win.lastLevel ? qsTr("Space  Level select") : qsTr("Space  Next level")
                 }
             }
         }

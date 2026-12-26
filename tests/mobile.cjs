@@ -67,8 +67,21 @@ async function check() {
     await page.tap('#pause')
     await page.getByText('Settings',{exact:true}).tap()
     assert.equal(await page.textContent('#options button:nth-child(2) b'),'OFF')
+    // Restore a save from the first campaign and verify the wider camera.
+    await page.evaluate(()=>localStorage.setItem('omachip',JSON.stringify({cleared:19,music:true,effects:true})))
+    await page.reload()
+    await page.waitForFunction(()=>document.querySelector('#name').textContent==='Final Relay')
+    assert.equal(await page.locator('#coolant').isVisible(),true)
+    const before=await page.evaluate(()=>document.querySelector('canvas').toDataURL())
+    for(let i=0;i<6;i++) await page.tap('[data-dir="2"]')
+    assert.notEqual(await page.evaluate(()=>document.querySelector('canvas').toDataURL()),before)
+    await page.tap('#levels')
+    assert.equal(await page.locator('#options button').count(),20)
+    await page.locator('#options').getByText('Heat Sink').tap()
+    await page.waitForFunction(()=>document.querySelector('#name').textContent==='Heat Sink')
+    assert.equal(await page.textContent('#clock'),'1:15')
     assert.deepEqual(errors,[])
-    console.log('Touch, completion, settings and persistence passed')
+    console.log('Touch, completion, settings, persistence, scrolling camera and 20-level select passed')
   } finally { await browser.close() }
 }
 check().catch(e=>{console.error(e);process.exitCode=1})
