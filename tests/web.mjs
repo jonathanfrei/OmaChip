@@ -17,6 +17,6 @@ for(const [index,path] of routes.entries()) {
     if(dir) assert(game.step(dir)<sounds.offsets.length)
     assert(game.step(0)<sounds.offsets.length)
   }
-  assert.equal(game.state[125],1,game.levels[index].name)
+  assert.equal(game.registers[8],1,game.levels[index].name)
 }
 console.log(`WebAssembly: ${routes.length} levels solved`)

@@ -185,7 +185,7 @@ private slots:
 
     void soundtrack() {
         QSet<QByteArray> intros;
-        for(int level=0;level<10;++level) {
+        for(int level=0;level<Score::count();++level) {
             Score score;
             score.start(level);
             std::array<float,48000> intro{};
@@ -202,7 +202,8 @@ private slots:
             for(float sample : intro) QCOMPARE(score.next(),sample);
             intros.insert(QByteArray(reinterpret_cast<const char*>(intro.data()),sizeof(intro)));
         }
-        QCOMPARE(intros.size(),10);
+        QCOMPARE(Score::count(),20);
+        QCOMPARE(intros.size(),20);
     }
 
     void independentChannels() {

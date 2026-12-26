@@ -29,8 +29,8 @@ signals:
 private:
     QString save;
     QStringList levels, names;
-    std::array<uint8_t,128> state{};
-    int level = 0, cleared = 0, total = 0;
+    std::array<uint8_t,270> state{};
+    int level = 0, cleared = 0, total = 0, cells = 0;
     bool saveError = false;
     Audio audio;
     bool sfx=true;

@@ -9,7 +9,8 @@
 class Audio {
 public:
     enum Cue { Silent, Foot, Bump, Chip, Ready, Key, Unlock, Boots, Push, Bridge,
-               Switch, Ice, Belt, Wade, Alert, Clear, Crash, Splash, Timeout, Count };
+               Switch, Ice, Belt, Wade, Alert, Clear, Crash, Splash, Timeout,
+               Overheat, Coolant, Toggle, Crumble, Count };
     Audio();
     const std::vector<float> &clip(Cue cue) const { return sounds[cue]; }
     ~Audio();

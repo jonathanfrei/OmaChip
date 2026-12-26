@@ -2,7 +2,7 @@
 
 ![Cold Boot in the Starship theme](preview.png)
 
-**[Play in Safari](https://omachip.jonathanfrei.com/)** · [Design levels](LEVELS.md) · [Publish updates](#release)
+**[Play in Safari](https://omachip.jonathanfrei.com/)** · [Design levels](LEVELS.md) · [Roadmap](ROADMAP.md) · [Publish updates](#release)
 
 Tap or hold the directional buttons, or swipe the board. Rotate the phone
 for side-by-side controls. The first interaction enables audio. Tap
@@ -17,10 +17,12 @@ After a relaunch, tap a control to enable Safari audio. If iOS interrupts
 playback, Pause → Settings → Restart audio rebuilds the audio session without
 restarting the level or changing either sound preference.
 
-Guide a repair bot through ten timed circuits. Collect every chip and reach
+Guide a repair bot through twenty timed circuits. Collect every chip and reach
 the arrow door. The clock starts on the first movement command. Switching
 windows pauses play. Clearing a circuit permanently unlocks the next one;
-closing the game discards the current attempt.
+closing the game discards the current attempt. Levels 1–10 are compact
+13 × 9 rooms. Levels 11–20 are 17 × 15 rooms that follow the bot with a
+scrolling viewport. Gold ticks at the board edge mark the hidden direction.
 
 | Key | Action |
 | --- | --- |
@@ -35,7 +37,14 @@ closing the game discards the current attempt.
 
 Round and square keys are single-use. Push crates into water to build a
 crossing, or onto a cross to power a gate. Boots let you walk on water.
-Ice preserves direction and belts force it. Patrols reverse at obstacles.
+Ice preserves direction and belts force it. Round patrols reverse at obstacles;
+diamond drones sweep vertically.
+
+In the expanded circuits, a coolant cell clears one flame for good. Uncooled
+flames overload the bot. Bolts swap striped walls with dotted openings, spiral
+pads teleport you, and cracked tiles collapse after you leave them. The
+inventory shows remaining coolant; a plate’s gate stays powered while a crate
+sits on its cross.
 
 ## Build on Omarchy
 
@@ -55,16 +64,18 @@ the highest cleared circuit in the XDG data directory under `omachip/progress`.
 `src/Main.qml` handles controls and the 125 ms tick. `src/Pixels.js` paints
 16-pixel tiles from the active Omarchy palette. The UI is in English.
 
-`src/audio.cpp` synthesizes the effects and mixes them with the ten original
+`src/audio.cpp` synthesizes the effects and mixes them with twenty original
 16-bar loops in `src/score.cpp`. The soundtrack pauses when the game loses
 focus. Settings pauses the clock and keeps the music audible for preview.
 Use Up/Down to choose a row, Space to toggle and Esc to return. Both options
 default to on and are saved separately from progress in `omachip/progress.ini`
 under the XDG data directory.
 
-Maps use nine rows of thirteen cells surrounded by walls. The test suite
-replays a solution for every circuit through the native bridge. In those
-routes, U/R/D/L are movement commands and a dot waits one tick.
+Maps use rows of equal width surrounded by walls, from 13 × 9 up to 17 × 15.
+The test suite replays a solution for every circuit through the native bridge
+and WebAssembly. In those routes, U/R/D/L are movement commands and a dot
+waits one tick. See [ROADMAP.md](ROADMAP.md) for planned mechanics and seeded
+level generation.
 
 ## Release
 
