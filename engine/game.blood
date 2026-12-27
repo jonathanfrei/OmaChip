@@ -17,10 +17,12 @@ const COOL: u64 = 266
 const DRONE: u64 = 267
 const VERTICAL: u64 = 268
 const PHASE: u64 = 269
+const KITS: u64 = 270
+const FUSE: u64 = 271
 
 @export("chip_start")
 pub fn start(mut s: [u8], seconds: u8, width: u8) {
-    for i in HERO..270 { s[i] = 0 }
+    for i in HERO..272 { s[i] = 0 }
     s[WIDTH] = width
     s[VERTICAL] = 3
     s[CLOCK] = seconds
@@ -58,6 +60,7 @@ fn walk(mut s: [u8], d: u8) {
     let t = s[p]
     if t == b"#"[0] || t == b"A"[0] { return }
     if t == b"|"[0] && !powered(s) { return }
+    if t == b"F"[0] && s[FUSE] == 0 { return }
     if t == b"E"[0] && s[CHIPS] > 0 { return }
     if occupied(s, p) { s[STATUS] = 2; return }
     if t == b"O"[0] || t == b"="[0] {
@@ -81,6 +84,8 @@ fn walk(mut s: [u8], d: u8) {
     if t == b"b"[0] { s[BLUE] += 1; s[p] = b"."[0] }
     if t == b"u"[0] { s[BOOTS] = 1; s[p] = b"."[0] }
     if t == b"c"[0] { s[COOL] += 1; s[p] = b"."[0] }
+    if t == b"j"[0] { s[KITS] += 1; s[p] = b"."[0] }
+    if t == b"f"[0] { s[FUSE] = 48 }
     if t == b"X"[0] {
         if s[COOL] == 0 { s[STATUS] = 5 }
         else { s[COOL] -= 1; s[p] = b"."[0] }
@@ -91,14 +96,17 @@ fn walk(mut s: [u8], d: u8) {
             else if s[i] == b"a"[0] { s[i] = b"A"[0] }
         }
     }
-    if t == b"p"[0] {
+    if t == b"p"[0] || t == b"q"[0] {
         for i in 0..HERO {
             if i != p && s[i] == t { p = i; break }
         }
     }
     // A blocked attempt above must not destroy the square under the player.
     if s[old] == b"%"[0] { s[old] = b"#"[0] }
-    if t == b"~"[0] && s[BOOTS] == 0 { s[STATUS] = 3 }
+    if t == b"~"[0] && s[BOOTS] == 0 {
+        if s[KITS] == 0 { s[STATUS] = 3 }
+        else { s[KITS] -= 1; s[p] = b"."[0] }
+    }
     if t == b"E"[0] { s[STATUS] = 1 }
     s[HERO] = p.to_u8()
     if t == b"i"[0] { s[SLIDE] = d }
@@ -122,6 +130,8 @@ fn step(mut s: [u8], command: u8) {
         return
     }
     s[PHASE] = (s[PHASE] + 1) % 8
+    // Expiry blocks entry only. A bot in the doorway can always step out.
+    if s[FUSE] > 0 { s[FUSE] -= 1 }
     if s[PHASE] == 0 {
         s[CLOCK] -= 1
         if s[CLOCK] == 0 { s[STATUS] = 4; return }
@@ -135,7 +145,8 @@ fn step(mut s: [u8], command: u8) {
 
 @export("chip_seconds")
 pub fn seconds(level: u32) -> u8 {
-    if level >= 18 { 120 } else if level >= 15 { 105 }
+    if level >= 27 { 150 } else if level >= 24 { 120 }
+    else if level >= 20 { 90 } else if level >= 18 { 120 } else if level >= 15 { 105 }
     else if level >= 12 { 90 } else if level >= 10 { 75 }
     else { 100 - level.to_u8() * 5 }
 }
@@ -165,6 +176,9 @@ pub fn advance(mut s: [u8], command: u8) -> u8 {
     if t == b"c"[0] { return 20 }
     if t == b"s"[0] { return 21 }
     if t == b"p"[0] { return 5 }
+    if t == b"j"[0] { return 23 }
+    if t == b"q"[0] { return 24 }
+    if t == b"f"[0] { return 25 }
     if t == b"X"[0] { return 9 }
     if t == b"%"[0] { return 22 }
     if t == b"O"[0] || t == b"="[0] {
@@ -175,12 +189,12 @@ pub fn advance(mut s: [u8], command: u8) -> u8 {
     }
     if t == b"i"[0] { return 11 }
     if t == b"v"[0] || t == b">"[0] { return 12 }
-    if t == b"~"[0] { return 13 }
+    if t == b"~"[0] { return if s[p] == b"."[0] { 9 } else { 13 } }
     1
 }
 
 test "timeout freezes play" {
-    let s = [0u8; 270]
+    let s = [0u8; 272]
     start(mut s, 1, 13)
     for i in 0..8 { step(mut s, 0) }
     assert s[STATUS] == 4
@@ -189,7 +203,7 @@ test "timeout freezes play" {
 }
 
 test "locks consume the right key and the exit requires every chip" {
-    let s = [0u8; 270]
+    let s = [0u8; 272]
     s[14] = b"@"[0]
     s[15] = b"k"[0]
     s[16] = b"K"[0]
@@ -205,7 +219,7 @@ test "locks consume the right key and the exit requires every chip" {
 }
 
 test "unprotected water and patrol collisions end the run" {
-    let s = [0u8; 270]
+    let s = [0u8; 272]
     s[14] = b"@"[0]
     s[15] = b"~"[0]
     start(mut s, 30, 13)
@@ -219,8 +233,8 @@ test "unprotected water and patrol collisions end the run" {
 }
 
 test "heat, coolant and cracked tiles are one-way resources" {
-    let s = [0u8; 270]
-    for i in 0..270 { s[i] = b"." [0] }
+    let s = [0u8; 272]
+    for i in 0..272 { s[i] = b"." [0] }
     s[14] = b"@" [0]
     s[15] = b"c" [0]
     s[16] = b"X" [0]
@@ -237,8 +251,8 @@ test "heat, coolant and cracked tiles are one-way resources" {
     assert s[17] == b"#" [0] && s[HERO] == 16
 }
 test "bolts swap gates and teleporters pair up" {
-    let s = [0u8; 270]
-    for i in 0..270 { s[i] = b"." [0] }
+    let s = [0u8; 272]
+    for i in 0..272 { s[i] = b"." [0] }
     s[14] = b"@" [0]
     s[15] = b"s" [0]
     s[16] = b"A" [0]
@@ -251,11 +265,69 @@ test "bolts swap gates and teleporters pair up" {
     assert s[HERO] == 16
 }
 test "unshielded heat ends the run" {
-    let s = [0u8; 270]
-    for i in 0..270 { s[i] = b"." [0] }
+    let s = [0u8; 272]
+    for i in 0..272 { s[i] = b"." [0] }
     s[14] = b"@" [0]
     s[15] = b"X" [0]
     start(mut s, 30, 13)
     step(mut s, 2)
     assert s[STATUS] == 5
+}
+
+test "a kit fills one permanent crossing and boots conserve it" {
+    let s = [0u8; 272]
+    s[14] = b"@"[0]
+    s[15] = b"j"[0]
+    s[16] = b"~"[0]
+    s[17] = b"~"[0]
+    start(mut s, 30, 13)
+    assert advance(mut s, 2) == 23
+    s[BOOTS] = 1
+    assert advance(mut s, 2) == 13
+    assert s[KITS] == 1 && s[16] == b"~"[0]
+    s[BOOTS] = 0
+    assert advance(mut s, 2) == 9
+    assert s[KITS] == 0 && s[17] == b"."[0]
+    step(mut s, 4)
+    assert s[STATUS] == 3
+}
+
+test "the diamond lane returns only on re-entry and ignores spirals" {
+    let s = [0u8; 272]
+    s[14] = b"@"[0]
+    s[15] = b"q"[0]
+    s[16] = b"p"[0]
+    s[20] = b"q"[0]
+    s[21] = b"."[0]
+    s[22] = b"p"[0]
+    start(mut s, 30, 13)
+    assert advance(mut s, 2) == 24
+    step(mut s, 0)
+    assert s[HERO] == 20
+    step(mut s, 2)
+    step(mut s, 4)
+    assert s[HERO] == 15
+    step(mut s, 2)
+    assert s[HERO] == 22
+}
+
+test "fuse refreshes, lasts 48 ticks and never traps a bot in the door" {
+    let s = [0u8; 272]
+    s[14] = b"@"[0]
+    s[15] = b"f"[0]
+    s[16] = b"F"[0]
+    s[17] = b"."[0]
+    start(mut s, 30, 13)
+    assert advance(mut s, 2) == 25
+    for i in 0..48 { step(mut s, 0) }
+    step(mut s, 2)
+    assert s[HERO] == 15
+    step(mut s, 4)
+    step(mut s, 2)
+    for i in 0..47 { step(mut s, 0) }
+    step(mut s, 2)
+    step(mut s, 0)
+    assert s[HERO] == 16 && s[FUSE] == 0
+    step(mut s, 2)
+    assert s[HERO] == 17
 }

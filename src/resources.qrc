@@ -5,5 +5,7 @@
         <file alias="i18n/en.json">i18n/en.json</file>
         <file>levels.txt</file>
         <file>Pixels.js</file>
+        <file>Challenges.js</file>
+        <file>challenges.json</file>
     </qresource>
 </RCC>

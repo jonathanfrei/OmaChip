@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import "Pixels.js" as Pixels
+import "Challenges.js" as Deck
 
 ApplicationWindow {
     id: win
@@ -21,6 +22,63 @@ ApplicationWindow {
     property int chosen: 0
     property int setting: 0
     property string previousPanel: ""
+    readonly property var deck: Deck.Challenges
+    property var records: deck.stats(backend.records())
+    property var run: null
+    property int action: 0
+    property string notice: ""
+    property int today: deck.day()
+    readonly property var actions: [qsTr("Daily challenge"),qsTr("Endless · Stage %1").arg(records.stage),
+                                    qsTr("Play code from clipboard"),qsTr("Campaign levels")].concat(
+                                    run ? [qsTr("Copy seed")] : [], run && !run.watching && g.status===1 ? [qsTr("Copy replay")] : [])
+    function challenges() {
+        today=deck.day()
+        notice=""
+        action=0
+        panel=panel==="generated"?"":"generated"
+    }
+    function play(next) {
+        run=next
+        started=next.watching
+        panel=""
+        backend.challenge(next.seed)
+    }
+    function choose(i) {
+        action=i
+        if(i<2) play(deck.start(i===0?"daily":"endless",records))
+        else if(i===2) {
+            const shared=deck.parse(backend.clipboard())
+            if(shared) play(deck.start("practice",records,shared))
+            else notice=qsTr("Copy a valid OC1 seed or replay first.")
+        } else if(i===3) selectLevel()
+        else {
+            backend.copyCode(deck.code(run.seed,i===5?run.commands:""))
+            notice=qsTr("Copied to clipboard.")
+        }
+    }
+    function retry() {
+        if(!run) reset(g.level)
+        else play(Object.assign({},run,{watching:false,replay:"",commands:""}))
+    }
+    function advance(d) {
+        if(run) deck.record(run,d)
+        backend.step(d)
+        if(run && g.status===1 && !run.watching) {
+            records=deck.finish(run,records)
+            backend.saveRecords(records)
+        }
+        return g.status
+    }
+    function tick() {
+        if(run && run.watching) {
+            deck.frame(run,advance)
+            if(!run.replay && !g.status) {
+                retry()
+                challenges()
+                notice=qsTr("Replay ended before the exit.")
+            }
+        } else advance(0)
+    }
     readonly property bool listening: active && (panel==="settings" || (!panel && !g.status))
     onListeningChanged: backend.setListening(listening)
     Component.onCompleted: backend.setListening(listening)
@@ -39,26 +97,30 @@ ApplicationWindow {
     }
     property color bright: pal.bright_cyan || pal.cyan
     property color line: Qt.tint(theme.background,Qt.alpha(theme.foreground,0.22))
-    readonly property bool lastLevel: g.level===g.names.length-1
-    property string outcome: [ "",lastLevel ? qsTr("Campaign complete") : qsTr("Circuit complete"),
+    readonly property bool lastLevel: !run && g.level===g.names.length-1
+    property string outcome: [ "",run ? (run.watching ? qsTr("Replay complete") : qsTr("Challenge complete")) :
+                               lastLevel ? qsTr("Campaign complete") : qsTr("Circuit complete"),
                                qsTr("Patrol collision"),qsTr("Lost in water"),qsTr("Time expired"),qsTr("Overheated") ][g.status]
     onGChanged: board.requestPaint()
     onPalChanged: board.requestPaint()
     onActiveChanged: if (!active && started && !panel && !g.status) panel="pause"
     function reset(n) {
+        run=null
         started=false
         panel=""
         backend.load(n)
     }
     function move(d) {
-        if(panel==="settings") {
+        if(panel==="generated") {
+            action=Math.max(0, Math.min(actions.length-1,action+(d===1 || d===4 ? -1 : 1)))
+        } else if(panel==="settings") {
             if(d===2 || d===4) toggleSetting(setting)
             else setting=1-setting
         } else if(panel==="levels") {
             chosen=Math.max(0, Math.min(g.names.length-1,g.cleared,chosen+(d===1 || d===4 ? -1 : 1)))
-        } else if(!panel && !g.status) {
+        } else if(!panel && !g.status && !(run && run.watching)) {
             started=true
-            backend.step(d)
+            advance(d)
         }
     }
     function selectLevel() {
@@ -66,17 +128,22 @@ ApplicationWindow {
         panel=panel==="levels" ? "" : "levels"
     }
     function confirm() {
-        if(panel==="settings") toggleSetting(setting)
+        if(panel==="generated") choose(action)
+        else if(panel==="settings") toggleSetting(setting)
         else if(panel==="levels") reset(chosen)
         else if(panel) panel=""
-        else if(g.status===1 && lastLevel) selectLevel()
+        else if(run && g.status) {
+            if(g.status!==1 || run.watching) retry()
+            else if(run.mode==="endless") choose(1)
+            else challenges()
+        } else if(g.status===1 && lastLevel) selectLevel()
         else if(g.status) reset(g.level+(g.status===1 ? 1 : 0))
         else panel="pause"
     }
     Timer {
         interval: 125; repeat: true
         running: win.started && !win.panel && !win.g.status && win.active
-        onTriggered: backend.step(0)
+        onTriggered: win.tick()
     }
     Shortcut { sequences: ["Up","W"]; onActivated: win.move(1) }
     Shortcut { sequences: ["Right","D"]; onActivated: win.move(2) }
@@ -90,7 +157,8 @@ ApplicationWindow {
     Shortcut { sequences: ["F2",","]; autoRepeat: false; onActivated: win.settings() }
     Shortcut { sequence: "L"; onActivated: win.selectLevel() }
     Shortcut { sequences: ["?","F1"]; onActivated: win.panel=win.panel==="help" ? "" : "help" }
-    Shortcut { sequence: "R"; onActivated: win.reset(win.g.level) }
+    Shortcut { sequence: "R"; onActivated: win.retry() }
+    Shortcut { sequence: "G"; onActivated: win.challenges() }
     Shortcut { sequence: "Q"; onActivated: win.close() }
     component Mono: Text {
         font.family: "monospace"
@@ -111,11 +179,12 @@ ApplicationWindow {
         scale: Math.min(win.width/width,win.height/height)
         Image { x: 34; y: 29; source: "qrc:/omachip.svg"; width: 40; height: 40; smooth: false }
         Mono { x: 86; y: 27; text: "OmaChip"; font.pixelSize: 34; font.bold: true; font.letterSpacing: -1 }
-        Tag { x: 305; y: 41; text: qsTr("LEVEL  %1 / %2").arg(String(win.g.level+1).padStart(2,"0")).arg(win.g.names.length) }
-        Mono { x: 478; y: 36; text: win.g.names[win.g.level]; font.pixelSize: 22; font.bold: true }
+        Tag { x: 305; y: 41; text: win.run ? win.deck.title(win.run) : qsTr("LEVEL  %1 / %2").arg(String(win.g.level+1).padStart(2,"0")).arg(win.g.names.length) }
+        Mono { x: 478; y: 36; text: win.run ? win.deck.code(win.run.seed) : win.g.names[win.g.level]; font.pixelSize: 22; font.bold: true }
         Tag { x: 705; y: 41; text: win.panel ? qsTr("PAUSED") : win.g.status ? qsTr("STOPPED") : win.started ? qsTr("RUNNING") : qsTr("READY"); color: win.pal.green }
         Row {
             x: 819; y: 44; spacing: 4
+            visible: !win.run
             Repeater {
                 model: Math.min(10,win.g.names.length)
                 Rectangle {
@@ -127,6 +196,7 @@ ApplicationWindow {
                 }
             }
         }
+        Tag { x: 819; y: 41; visible: !!win.run; text: qsTr("PAR %1").arg(win.g.par) }
         Rule { x: 34; y: 88; width: 892 }
         Canvas {
             id: board
@@ -140,7 +210,7 @@ ApplicationWindow {
             }
         }
         Column {
-            x: 706; y: 112; width: 220; spacing: 13
+            x: 706; y: 112; width: 220; spacing: 11
             Tag { text: qsTr("TIME LEFT") }
             Mono {
                 text: Math.floor(win.g.time/60)+":"+String(win.g.time%60).padStart(2,"0")
@@ -172,18 +242,29 @@ ApplicationWindow {
             Row {
                 spacing: 18
                 Mono { text: win.g.boots ? qsTr("Boots  ON") : qsTr("Boots  —") }
-                Mono { visible: win.g.level>=10; text: qsTr("Cool  %1").arg(win.g.coolant); color: win.bright }
+                Mono { visible: win.g.terrain.includes("c"); text: qsTr("Cool  %1").arg(win.g.coolant); color: win.bright }
+            }
+            Row {
+                spacing: 18
+                Mono { visible: win.g.terrain.includes("j"); text: qsTr("Kit  %1").arg(win.g.kits); color: win.pal.yellow }
+                Mono { visible: win.g.terrain.includes("F"); text: qsTr("Fuse %1s").arg((win.g.fuse/8).toFixed(1)); color: win.bright }
             }
             Rule {}
             Mono {
                 width: 220; wrapMode: Text.WordWrap; lineHeight: 1.12
-                text: win.g.saveError ? qsTr("Could not save progress.") : win.g.hint
+                text: win.g.saveError ? qsTr("Could not save progress.") : win.run ? win.deck.hint(win.g.terrain) : win.g.hint
             }
         }
         Rule { x: 34; y: 561; width: 892 }
         Mono {
             x: 34; y: 580; font.pixelSize: 15
-            text: qsTr("↑ ↓ ← →  Move    Space  Pause    R  Retry    L  Levels    ?  Help    Q  Quit")
+            text: qsTr("↑ ↓ ← → Move   Space Pause   R Retry   L Levels   ? Help")
+        }
+        Tag {
+            x: 590; y: 580
+            text: qsTr("G Challenges")
+            TapHandler { onTapped: win.challenges() }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
         Tag {
             x: 790; y: 580
@@ -200,8 +281,42 @@ ApplicationWindow {
                 anchors.centerIn: parent; width: 506; spacing: 18
                 Mono {
                     font.pixelSize: 28; font.bold: true
-                    text: win.panel==="settings" ? qsTr("Settings") : win.panel==="levels" ? qsTr("Select circuit") : win.panel==="help" ? qsTr("Controls") :
+                    text: win.panel==="generated" ? qsTr("Challenges") : win.panel==="settings" ? qsTr("Settings") : win.panel==="levels" ? qsTr("Circuit %1").arg(1+Math.floor(win.chosen/10)) : win.panel==="help" ? qsTr("Controls") :
                           win.panel==="pause" ? qsTr("Paused") : win.outcome
+                }
+                Column {
+                    visible: win.panel==="generated"
+                    spacing: 5
+                    Repeater {
+                        model: win.actions
+                        Rectangle {
+                            id: menuItem
+                            required property int index
+                            required property string modelData
+                            width: 506; height: 33
+                            color: index===win.action ? theme.accent : win.line
+                            Accessible.role: Accessible.Button
+                            Accessible.name: modelData
+                            Accessible.onPressAction: win.choose(index)
+                            Mono {
+                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                color: menuItem.index===win.action ? theme.accentForeground : theme.foreground
+                                text: menuItem.modelData
+                            }
+                            TapHandler { onTapped: win.choose(menuItem.index) }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        }
+                    }
+                    Mono {
+                        width: 506; wrapMode: Text.WordWrap; font.pixelSize: 14
+                        text: win.notice || (win.records.date===win.today ?
+                              qsTr("Daily best: %1").arg(win.records.scores.map(win.deck.result).join(" / ")) :
+                              qsTr("Daily resets at 00:00 UTC. Shared runs are practice."))
+                    }
+                }
+                Mono {
+                    visible: !!win.run && !win.panel && win.g.status===1 && !win.run.watching
+                    text: visible ? win.deck.result(win.deck.score(win.run)) + "\n" + qsTr("G  Share seed or replay") : ""
                 }
                 Column {
                     visible: win.panel==="settings"
@@ -266,8 +381,9 @@ ApplicationWindow {
                 }
                 Tag {
                     text: win.panel==="settings" ? qsTr("↑ ↓  Choose    Space  Toggle    Esc  Back") :
-                          win.panel==="levels" ? qsTr("↑ ↓  Choose    Enter  Play    Esc  Back") :
-                          win.panel ? qsTr("Space  Resume") : win.g.status!==1 ? qsTr("Space  Retry") :
+                          win.panel==="levels" || win.panel==="generated" ? qsTr("↑ ↓  Choose    Enter  Play    Esc  Back") :
+                          win.panel ? qsTr("Space  Resume") : win.g.status!==1 || (win.run && win.run.watching) ? qsTr("Space  Retry") :
+                          win.run && win.run.mode!=="endless" ? qsTr("Space  Challenges") :
                           win.lastLevel ? qsTr("Space  Level select") : qsTr("Space  Next level")
                 }
             }

@@ -7,6 +7,13 @@ root=$PWD
 dest=$(mktemp -d "$root/build/assets.XXXXXXXX")
 trap 'rm -rf "$dest"' EXIT
 cp web/* src/levels.txt src/Pixels.js share/omachip.svg "$dest/"
+# Include the verified deck in the client. Starting or importing a challenge
+# never needs a separate request for a seed, replay or room.
+{
+  cat src/Challenges.js
+  printf '\nChallenges.catalog = '
+  cat src/challenges.json
+} > "$dest/Challenges.js"
 (
   cd engine
   blood build omachip --target wasm32-unknown-unknown --emit cdylib -o "$dest/engine.wasm"

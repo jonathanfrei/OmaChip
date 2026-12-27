@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build
+(
+  cd engine
+  blood build omachip --target wasm32-unknown-unknown --emit cdylib -o ../build/verify.wasm
+)
+node tools/generate.mjs "$@"
