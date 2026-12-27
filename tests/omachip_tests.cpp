@@ -202,8 +202,8 @@ private slots:
             for(float sample : intro) QCOMPARE(score.next(),sample);
             intros.insert(QByteArray(reinterpret_cast<const char*>(intro.data()),sizeof(intro)));
         }
-        QCOMPARE(Score::count(),20);
-        QCOMPARE(intros.size(),20);
+        QCOMPARE(Score::count(),30);
+        QCOMPARE(intros.size(),30);
     }
 
     void independentChannels() {
@@ -253,6 +253,38 @@ private slots:
             QCOMPARE(backend.game()["status"].toInt(),1);
             QCOMPARE(Backend(path).game()["cleared"].toInt(),i+1);
         }
+    }
+
+    void challenges() {
+        QTemporaryDir dir;
+        const auto path=dir.filePath("progress");
+        QVERIFY(write(path,"20"));
+        Backend backend(path);
+        QCOMPARE(backend.game()["level"].toInt(),20);
+        QFile solutions(QFINDTESTDATA("challenges.txt"));
+        QVERIFY(solutions.open(QIODevice::ReadOnly));
+        int seed=0;
+        while (!solutions.atEnd()) {
+            const auto route=solutions.readLine().trimmed();
+            backend.challenge(++seed);
+            QCOMPARE(backend.game()["seed"].toInt(),seed);
+            QCOMPARE(backend.game()["par"].toInt(),route.size());
+            for (auto key : route) {
+                if (key!='.') backend.step(QByteArray(".URDL").indexOf(key));
+                backend.step(0);
+            }
+            QCOMPARE(backend.game()["status"].toInt(),1);
+            QCOMPARE(backend.game()["cleared"].toInt(),20);
+        }
+        QCOMPARE(seed,256);
+        backend.load(21);
+        QCOMPARE(backend.game()["seed"].toInt(),256);
+        backend.load(20);
+        QCOMPARE(backend.game()["seed"].toInt(),0);
+        backend.saveRecords({{"stage",7}});
+        Backend saved(path);
+        QCOMPARE(saved.records()["stage"].toInt(),7);
+        QCOMPARE(saved.game()["cleared"].toInt(),20);
     }
 
     void themeFallsBack() {
@@ -496,6 +528,36 @@ private slots:
         QCOMPARE(window->property("panel").toString(),QString());
         QTest::keyClick(window, Qt::Key_R);
         QCOMPARE(backend.game()["hero"].toInt(),14);
+        QTest::keyClick(window, Qt::Key_G);
+        QCOMPARE(window->property("panel").toString(),QString("generated"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(backend.game()["seed"].toInt(),1);
+        QTest::keyClick(window, Qt::Key_R);
+        QCOMPARE(backend.game()["seed"].toInt(),1);
+        QFile routes(QFINDTESTDATA("challenges.txt"));
+        QVERIFY(routes.open(QIODevice::ReadOnly));
+        const auto route=routes.readLine().trimmed();
+        const int directions[]={0,Qt::Key_Up,Qt::Key_Right,Qt::Key_Down,Qt::Key_Left};
+        for (auto key : route)
+            QTest::keyClick(window, Qt::Key(directions[QByteArray(".URDL").indexOf(key)]));
+        QCOMPARE(backend.game()["status"].toInt(),1);
+        QCOMPARE(backend.records()["stage"].toInt(),2);
+        QTest::keyClick(window, Qt::Key_G);
+        for(int i=0;i<5;i++) QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(backend.clipboard().startsWith("OC1-1:"));
+        for(int i=0;i<3;i++) QTest::keyClick(window, Qt::Key_Up);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(backend.game()["status"].toInt(),0);
+        QTRY_COMPARE_WITH_TIMEOUT(backend.game()["status"].toInt(),1,2000);
+        QCOMPARE(backend.records()["stage"].toInt(),2);
+        QCOMPARE(backend.game()["cleared"].toInt(),0);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(backend.game()["status"].toInt(),0);
+        QTest::keyClick(window, Qt::Key_L);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(backend.game()["seed"].toInt(),0);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

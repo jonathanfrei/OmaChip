@@ -48,6 +48,8 @@ canvas {
 #chips,#gold { color:var(--gold) }
 #boots { color:#a99a89; font-size:12px }
 #boots.on { color:var(--gold); font-weight:bold }
+#kits,#fuse { color:var(--gold) }
+.hud:has(#fuse:not([hidden])) { font-size:clamp(11px,3.4vw,14px) }
 p { font-size:14px; line-height:1.4; margin:10px 0 0; min-height:2.8em }
 nav { flex:none; justify-content:center; margin:0 auto }
 .pad {
@@ -67,6 +69,7 @@ dialog::backdrop { background:#000b }
 h2 { margin:0 0 18px; font-size:22px }
 dialog button { width:100%; padding:10px 14px; margin:7px 0; justify-content:space-between }
 dialog b { color:var(--gold) }
+dialog input { width:100%; padding:12px; font:inherit; user-select:text; -webkit-user-select:text; border:1px solid var(--edge); background:var(--bg); color:var(--fg) }
 dialog p { min-height:0; margin-bottom:18px }
 #back { background:var(--blue); color:var(--bg); font-weight:bold; justify-content:center; margin:18px 0 0 }
 @media (orientation:portrait) {

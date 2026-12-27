@@ -1,4 +1,4 @@
-import {createEngine} from './engine.mjs'
+import {createEngine,parseLevel} from './engine.mjs'
 import {cue,listen,unlock,restartAudio} from './audio.js'
 
 const $=id=>document.getElementById(id)
@@ -8,61 +8,97 @@ const palette={background:'#0b0401',foreground:'#edddc3',accent:'#537cbb',cyan:'
   yellow:'#f9e68a',blue:'#537cbb',bright_red:'#d79545',green:'#efcf84',orange:'#b88654'}
 
 async function run() {
+  const deck=window.Challenges
+  const {rooms}=deck.catalog
   const {state,registers:s,levels,load,step}=await createEngine(...await Promise.all([
     fetch('engine.wasm').then(r=>r.arrayBuffer()),fetch('levels.txt').then(r=>r.text())
   ]))
   const prefs={cleared:0,music:true,effects:true}
   try { Object.assign(prefs,JSON.parse(localStorage.getItem('omachip'))) } catch {}
   prefs.cleared=Math.max(0,Math.min(levels.length,prefs.cleared|0))
+  prefs.OC1=deck.stats(prefs.OC1)
   function save() {
     try { localStorage.setItem('omachip',JSON.stringify(prefs)) }
     catch { $('hint').textContent='Storage unavailable. Changes last for this session.' }
   }
-  let index,total,started=false,panel='',held,repeat,swipe
+  let index,total,room,run,started=false,panel='',held,repeat,swipe
   const pad2=n=>String(n).padStart(2,'0')
-  const last=()=>index===levels.length-1
+  const last=()=>!run && index===levels.length-1
   function audio() {
-    listen(index,!document.hidden && (panel==='settings' || (!panel && !s[8])),prefs)
+    listen(room.track??index,!document.hidden && (panel==='settings' || (!panel && !s[8])),prefs)
   }
   function paint() {
-    window.draw(context,{tiles:String.fromCharCode(...state.subarray(0,levels[index].tiles.length)),
-      hero:s[0],bot:s[1],remaining:s[3],width:s[10],drone:s[12]},palette)
+    window.draw(context,{tiles:String.fromCharCode(...state.subarray(0,room.tiles.length)),
+      hero:s[0],bot:s[1],remaining:s[3],width:s[10],drone:s[12],fuse:s[16]},palette)
     $('chips').textContent=`${total-s[3]}/${total}`
     $('gold').textContent=`○ ${s[4]}`
     $('blue').textContent=`□ ${s[5]}`
     $('boots').classList.toggle('on',!!s[6])
-    $('coolant').hidden=!levels[index].tiles.includes('c')
+    $('boots').hidden=/[jF]/.test(room.tiles) && !room.tiles.includes('u')
+    $('coolant').hidden=!room.tiles.includes('c')
     $('coolant').textContent=`COOL ${s[11]}`
+    $('kits').hidden=!room.tiles.includes('j')
+    $('kits').textContent=`KIT ${s[15]}`
+    $('fuse').hidden=!room.tiles.includes('F')
+    $('fuse').textContent=`⧖ ${(s[16]/8).toFixed(1)}s`
+    $('fuse').setAttribute('aria-label',`Fuse ${(s[16]/8).toFixed(1)} seconds`)
     $('clock').textContent=`${Math.floor(s[9]/60)}:${pad2(s[9]%60)}`
     $('clock').classList.toggle('low',s[9]<=15)
   }
-  function reset(n) {
+  function reset(n,next=null) {
     stop()
     index=n
-    load(n)
+    run=next
+    room=levels[n]
+    if(run) {
+      const entry=rooms[run.seed-1]
+      const hint=deck.hint(entry.rows.join(''))
+      room={...entry,...parseLevel([deck.title(run),hint,...entry.rows])}
+    }
+    load(n,room)
     total=s[3]
-    started=false
-    $('name').textContent=levels[n].name
-    $('hint').textContent=levels[n].hint
-    $('number').textContent=pad2(n+1)
+    started=!!run?.watching
+    $('name').textContent=room.name
+    $('hint').textContent=run?`Par ${room.par} · ${room.hint}`:room.hint
+    $('number').textContent=run?deck.code(run.seed):pad2(n+1)
     paint()
     close()
   }
+  function retry() {
+    reset(index,run?{...run,watching:false,replay:'',commands:''}:null)
+  }
+  function play(mode,shared) {
+    reset(index,deck.start(mode,prefs.OC1,shared))
+  }
   function advance(dir) {
     if(panel || s[8] || document.hidden) return
+    if(run?.watching) {
+      if(dir) return
+      deck.frame(run,command)
+      if(!run.replay && !s[8]) {
+        retry()
+        $('hint').textContent='Replay ended before the exit. Try the room yourself.'
+      }
+      return
+    }
     if(dir) started=true
-    if(!started) return
-    const oldTime=s[9],bot=s[1],drone=s[12]
+    if(started) command(dir)
+  }
+  function command(dir) {
+    const oldTime=s[9],bot=s[1],drone=s[12],fuse=s[16]
+    if(run) deck.record(run,dir)
     const event=step(dir)
     cue(event)
-    if(event || oldTime!==s[9] || bot!==s[1] || drone!==s[12]) paint()
+    if(event || oldTime!==s[9] || bot!==s[1] || drone!==s[12] || fuse!==s[16]) paint()
     if(s[8]) {
       if(s[8]===1) {
-        prefs.cleared=Math.max(prefs.cleared,index+1)
+        if(run) prefs.OC1=deck.finish(run,prefs.OC1)
+        else prefs.cleared=Math.max(prefs.cleared,index+1)
         save()
       }
       show('result')
     }
+    return s[8]
   }
   function close() {
     panel=''
@@ -80,19 +116,64 @@ async function run() {
     $('options').append(button)
     return value
   }
+  function note(text) {
+    const p=document.createElement('p')
+    p.textContent=text
+    $('options').append(p)
+    return p
+  }
+  function challenges() {
+    const today=deck.day()
+    option('Daily challenge',()=>play('daily'),deck.code(deck.daily(today)))
+    note(prefs.OC1.date===today?'Today’s best: '+prefs.OC1.scores.map(deck.result).join(' / '):
+      'A new room at 00:00 UTC. Fewest moves wins; time breaks ties.')
+    option('Endless',()=>play('endless'),`Stage ${prefs.OC1.stage}`)
+    const field=document.createElement('input')
+    field.placeholder='OC1 seed or replay'
+    field.setAttribute('aria-label',field.placeholder)
+    field.maxLength=4096
+    field.autocapitalize='off'
+    field.spellcheck=false
+    $('options').append(field)
+    const message=option('Play shared code',()=>{
+      const shared=deck.parse(field.value)
+      if(shared) play('practice',shared)
+      else message.textContent='Invalid code'
+    },'Practice')
+    if(run) {
+      function share(label,commands) {
+        const code=deck.code(run.seed,commands)
+        const status=option(label,async()=>{
+          field.value=code
+          field.select()
+          try { await navigator.clipboard.writeText(code); status.textContent='Copied' }
+          catch { status.textContent='Select & copy' }
+        })
+      }
+      share('Copy seed')
+      if(s[8]===1 && !run.watching) share('Copy replay',run.commands)
+    }
+    option('Campaign levels',()=>show('levels'))
+  }
   function show(mode) {
     stop()
     const previous=panel
     panel=mode
-    const results=['',last()?'Campaign complete':'Circuit complete','Patrol collision','Lost in water','Time expired','Overheated']
-    $('heading').textContent={pause:'Paused',levels:'Select level',settings:'Settings',result:results[s[8]]}[mode]
+    const win=run?(run.watching?'Replay complete':'Challenge complete'):last()?'Campaign complete':'Circuit complete'
+    const results=['',win,'Patrol collision','Lost in water','Time expired','Overheated']
+    $('heading').textContent={pause:'Paused',levels:'Select level',generated:'Challenges',settings:'Settings',result:results[s[8]]}[mode]
     $('options').replaceChildren()
     const back=$('back')
-    back.textContent=previous==='pause'?'Back':'Resume'
-    back.onclick=previous==='pause' && mode!=='pause' ? ()=>show('pause') : close
-    if(mode==='levels') {
-      levels.forEach(({name},i)=>option(`${pad2(i+1)}  ${name}`,()=>reset(i),
-        i>prefs.cleared?'Locked':i===index?'Here':i<prefs.cleared?'Clear':'Open',i>prefs.cleared))
+    back.textContent=previous==='pause'||s[8]?'Back':'Resume'
+    back.onclick=s[8]?()=>show('result'):previous==='pause' && mode!=='pause' ? ()=>show('pause') : close
+    if(mode==='generated') challenges()
+    else if(mode==='levels') {
+      option('Challenges',()=>show('generated'),'Daily / Endless')
+      levels.forEach(({name},i)=>{
+        if(i%10===0) note(`Circuit ${1+i/10}`)
+        option(`${pad2(i+1)}  ${name}`,()=>reset(i),
+          i>prefs.cleared?'Locked':!run && i===index?'Here':i<prefs.cleared?'Clear':'Open',i>prefs.cleared)
+      })
     } else if(mode==='settings') {
       for(const [key,label] of [['effects','Sound effects'],['music','Music']]) {
         const value=option(label,()=>{
@@ -106,12 +187,18 @@ async function run() {
       }
       option('Restart audio',restartAudio)
     } else if(mode==='pause') {
-      const help=document.createElement('p')
-      help.textContent='Swipe the board or hold a direction to move. Collect all the chips, then enter the arrow door.'
-      $('options').append(help)
+      note('Swipe the board or hold a direction to move. Collect all the chips, then enter the arrow door.')
       option('Levels',()=>show('levels'))
+      option('Challenges',()=>show('generated'))
       option('Settings',()=>show('settings'))
-      option('Restart level',()=>reset(index))
+      option('Restart level',retry)
+    } else if(run) {
+      const won=s[8]===1
+      if(won && !run.watching) note(deck.result(deck.score(run))+` · Par ${room.par}`)
+      const next=won && run.mode==='endless'
+      option('Challenges & sharing',()=>show('generated'))
+      back.textContent=next?'Next stage':run.watching?'Play yourself':'Retry'
+      back.onclick=next?()=>play('endless'):retry
     } else {
       const won=s[8]===1
       back.textContent=won ? last()?'Choose level':'Next level' : 'Retry'
@@ -127,7 +214,7 @@ async function run() {
   dialog.oncancel=e=>{e.preventDefault(); if(panel!=='result') $('back').click()}
   $('title').onclick=$('levels').onclick=()=>show('levels')
   $('pause').onclick=()=>show('pause')
-  $('retry').onclick=()=>reset(index)
+  $('retry').onclick=retry
   function stop() {
     clearTimeout(repeat)
     held?.classList.remove('pressed')
@@ -183,6 +270,7 @@ async function run() {
     if(e.metaKey || e.ctrlKey || e.altKey) return
     const key=e.key.toLowerCase()
     if(panel) {
+      if(e.target.tagName==='INPUT') return
       if(key===' ' && !e.repeat) { e.preventDefault(); $('back').click() }
       return
     }
@@ -190,7 +278,8 @@ async function run() {
     else if(!e.repeat) {
       if(key===' ' || key==='escape') { e.preventDefault(); show('pause') }
       if(key==='l') show('levels')
-      if(key==='r') reset(index)
+      if(key==='r') retry()
+      if(key==='g') show('generated')
       if(key===',' || key==='f2') show('settings')
     }
   }
@@ -200,7 +289,7 @@ async function run() {
     audio()
   }
   document.onvisibilitychange=()=>document.hidden ? background() : audio()
-  window.addEventListener('pagehide',()=>{background();listen(index,false,prefs)})
+  window.addEventListener('pagehide',()=>{background();listen(room.track??index,false,prefs)})
   window.addEventListener('pageshow',audio)
   reset(Math.min(levels.length-1,prefs.cleared))
   setInterval(()=>advance(0),125)

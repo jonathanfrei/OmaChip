@@ -8,6 +8,36 @@
 #include <QMediaDevices>
 #include <QFutureWatcher>
 #include <QtConcurrentRun>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+namespace {
+void validate(const QStringList &rows) {
+    const auto map=rows.join("");
+    const auto width=rows.value(0).size();
+    if (rows.size()<9 || width<13 || rows.size()>15 || width>17 ||
+        rows.first()!=QString(width,'#') || rows.last()!=rows.first() ||
+        map.count('@')!=1 || map.count('E')!=1 || map.count('!')>1 || map.count('^')>1 ||
+        (map.count('p')!=0 && map.count('p')!=2) ||
+        (map.count('q')!=0 && map.count('q')!=2) ||
+        map.contains(QRegularExpression("[^#.@!*EkKbBuO~=+|iv>cXsAa%p^qjfF]"))) qFatal("Invalid map");
+    for (const auto &row : rows)
+        if (row.size()!=width || !row.startsWith('#') || !row.endsWith('#'))
+            qFatal("Invalid boundary");
+}
+
+QJsonArray deck() {
+    QFile file(":/challenges.json");
+    if (!file.open(QIODevice::ReadOnly)) qFatal("Missing challenges");
+    const auto data=QJsonDocument::fromJson(file.readAll()).object();
+    const auto rooms=data["rooms"].toArray();
+    if (data["version"].toInt()!=1 || rooms.size()!=256) qFatal("Invalid challenge deck");
+    return rooms;
+}
+}
 
 Backend::Backend(const QString &savePath) : save(savePath) {
     if (save.isEmpty())
@@ -22,17 +52,7 @@ Backend::Backend(const QString &savePath) : save(savePath) {
     for (const auto &entry : levels) {
         const auto lines = entry.split('\n');
         names << lines.first();
-        const auto rows=lines.mid(2);
-        const auto map=rows.join("");
-        const auto width=rows.value(0).size();
-        if (rows.size()<9 || width<13 || width*rows.size()>255 ||
-            rows.first()!=QString(width,'#') || rows.last()!=rows.first() ||
-            map.count('@')!=1 || map.count('E')!=1 || map.count('!')>1 || map.count('^')>1 ||
-            (map.count('p')!=0 && map.count('p')!=2) ||
-            map.contains(QRegularExpression("[^#.@!*EkKbBuO~=+|iv>cXsAa%p^]"))) qFatal("Invalid map");
-        for (const auto &row : rows)
-            if (row.size()!=width || !row.startsWith('#') || !row.endsWith('#'))
-                qFatal("Invalid boundary");
+        validate(lines.mid(2));
     }
     QFile progress(save);
     if (progress.open(QIODevice::ReadOnly))
@@ -84,13 +104,46 @@ void Backend::setListening(bool active) {
 void Backend::load(int index) {
     if (index<0 || index>cleared || index>=levels.size()) return;
     level = index;
-    audio.select(level);
-    const auto rows = levels[index].split('\n').mid(2);
-    const auto map = rows.join("").toLatin1();
+    seed=par=band=0;
+    start(levels[index].split('\n').mid(2),chip_seconds(level),level);
+}
+
+void Backend::challenge(int number) {
+    static const auto rooms=deck();
+    if (number<1 || number>rooms.size()) return;
+    const auto room=rooms.at(number-1).toObject();
+    const auto rows=room["rows"].toVariant().toStringList();
+    validate(rows);
+    if (room["seed"].toInt()!=number) qFatal("Invalid seed");
+    seed=number;
+    par=room["par"].toInt();
+    band=room["band"].toInt();
+    start(rows,room["seconds"].toInt(),room["track"].toInt());
+}
+
+QVariantMap Backend::records() const {
+    QSettings settings(save+".ini",QSettings::IniFormat);
+    return QJsonDocument::fromJson(settings.value("OC1").toByteArray()).object().toVariantMap();
+}
+
+void Backend::saveRecords(const QVariantMap &data) {
+    QSettings settings(save+".ini",QSettings::IniFormat);
+    settings.setValue("OC1",QJsonDocument::fromVariant(data).toJson(QJsonDocument::Compact));
+    settings.sync();
+    if (settings.status()!=QSettings::NoError) { saveError=true; emit changed(); }
+}
+
+void Backend::copyCode(const QString &code) { QGuiApplication::clipboard()->setText(code); }
+QString Backend::clipboard() const { return QGuiApplication::clipboard()->text(); }
+
+void Backend::start(const QStringList &rows, int seconds, int track) {
+    audio.select(track);
+    terrain=rows.join("");
+    const auto map=terrain.toLatin1();
     cells=map.size();
     state.fill(0);
     std::copy(map.begin(),map.end(),state.begin());
-    chip_start(state.data(),state.size(),chip_seconds(level),rows.first().size());
+    chip_start(state.data(),state.size(),seconds,rows.first().size());
     total = state[258];
     emit changed();
 }
@@ -101,7 +154,7 @@ void Backend::step(int command) {
     const auto cue=chip_step(state.data(),state.size(),command);
     if (blood_last_trap_code()) qFatal("%s",blood_last_trap_msg());
     audio.trigger(Audio::Cue(cue));
-    if (state[263]==1 && level>=cleared) {
+    if (!seed && state[263]==1 && level>=cleared) {
         cleared = level+1;
         QSaveFile out(save);
         const auto data = QByteArray::number(cleared);
@@ -109,7 +162,8 @@ void Backend::step(int command) {
                     !out.open(QIODevice::WriteOnly) || out.write(data)!=data.size() || !out.commit();
     }
     // The subsecond phase is invisible.
-    if (!std::equal(before.begin(),before.end()-1,state.begin())) emit changed();
+    if (!std::equal(before.begin(),before.begin()+269,state.begin()) ||
+        before[270]!=state[270] || before[271]!=state[271]) emit changed();
 }
 
 QVariantMap Backend::game() const {
@@ -119,6 +173,8 @@ QVariantMap Backend::game() const {
             {"gold",int(r[4])},{"blue",int(r[5])},{"boots",int(r[6])},
             {"status",int(r[8])},{"time",int(r[9])},{"total",total},
             {"width",int(r[10])},{"coolant",int(r[11])},{"drone",int(r[12])},
-            {"level",level},{"names",names},{"hint",levels[level].section('\n',1,1)},
+            {"kits",int(r[15])},{"fuse",int(r[16])},{"terrain",terrain},
+            {"seed",seed},{"band",band},{"par",par},
+            {"level",level},{"names",names},{"hint",seed?QString():levels[level].section('\n',1,1)},
             {"cleared",cleared},{"saveError",saveError}};
 }

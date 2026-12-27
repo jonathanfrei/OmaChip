@@ -17,11 +17,11 @@ After a relaunch, tap a control to enable Safari audio. If iOS interrupts
 playback, Pause → Settings → Restart audio rebuilds the audio session without
 restarting the level or changing either sound preference.
 
-Guide a repair bot through twenty timed circuits. Collect every chip and reach
+Guide a repair bot through thirty timed levels. Collect every chip and reach
 the arrow door. The clock starts on the first movement command. Switching
 windows pauses play. Clearing a circuit permanently unlocks the next one;
 closing the game discards the current attempt. Levels 1–10 are compact
-13 × 9 rooms. Levels 11–20 are 17 × 15 rooms that follow the bot with a
+13 × 9 rooms. Later levels grow to 17 × 15 and follow the bot with a
 scrolling viewport. Gold ticks at the board edge mark the hidden direction.
 
 | Key | Action |
@@ -30,6 +30,7 @@ scrolling viewport. Gold ticks at the board edge mark the hidden direction.
 | Space / Enter | Pause, resume, confirm, retry or advance |
 | R | Restart this circuit |
 | L | Level selection |
+| G | Challenges: Daily, Endless and sharing |
 | F2 / comma | Audio settings (also clickable in the footer) |
 | ? / F1 | Help |
 | Esc | Back or pause |
@@ -45,6 +46,32 @@ flames overload the bot. Bolts swap striped walls with dotted openings, spiral
 pads teleport you, and cracked tiles collapse after you leave them. The
 inventory shows remaining coolant; a plate’s gate stays powered while a crate
 sits on its cross.
+
+Levels 21–30 add three tools. A ladder kit fills the next water tile you
+step into, leaving a permanent crossing. Diamond pads connect to each other
+independently of the spirals. Step on an hourglass to open the horizontal
+bars for six seconds. The meter above the door and the inventory countdown
+show how long you have. Re-enter the hourglass to restart it.
+
+## Challenges
+
+Press **G** on desktop or tap **Levels → Challenges** on the web. Campaign
+unlocks are independent. Retry keeps your current room, even across midnight.
+
+- **Daily** changes at 00:00 UTC. Everyone gets the same map, timer and music.
+  Your best three clears for the day are stored locally, ranked by movement
+  commands, then elapsed ticks. Par is the length of the verified route in
+  one-move-or-wait steps.
+- **Endless** saves the next stage after each clear. Stages 1–5 use compact
+  rooms, 6–15 use intermediate rooms, then the 160 expert rooms rotate.
+- **Share** a room with **Copy seed**, or a winning run with **Copy replay**
+  in Challenges. On desktop, copy a code and choose **Play code from clipboard**.
+  On the web, paste it and tap **Play shared code**. Try `OC1-1`. Replays
+  play automatically; retry to play the room yourself. Shared runs are practice.
+
+Both builds ship the same 256 verified rooms. Daily rotates through all of
+them before repeating. No challenge server or account is needed. The web
+game still needs its initial assets and streams music on demand.
 
 ## Build on Omarchy
 
@@ -64,7 +91,7 @@ the highest cleared circuit in the XDG data directory under `omachip/progress`.
 `src/Main.qml` handles controls and the 125 ms tick. `src/Pixels.js` paints
 16-pixel tiles from the active Omarchy palette. The UI is in English.
 
-`src/audio.cpp` synthesizes the effects and mixes them with twenty original
+`src/audio.cpp` synthesizes the effects and mixes them with thirty original
 16-bar loops in `src/score.cpp`. The soundtrack pauses when the game loses
 focus. Settings pauses the clock and keeps the music audible for preview.
 Use Up/Down to choose a row, Space to toggle and Esc to return. Both options
@@ -74,8 +101,8 @@ under the XDG data directory.
 Maps use rows of equal width surrounded by walls, from 13 × 9 up to 17 × 15.
 The test suite replays a solution for every circuit through the native bridge
 and WebAssembly. In those routes, U/R/D/L are movement commands and a dot
-waits one tick. See [ROADMAP.md](ROADMAP.md) for planned mechanics and seeded
-level generation.
+waits one tick. [LEVELS.md](LEVELS.md) covers the generator, solver and replay
+format. [ROADMAP.md](ROADMAP.md) tracks the remaining playtesting work.
 
 ## Release
 

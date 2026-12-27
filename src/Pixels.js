@@ -151,6 +151,26 @@ function draw(ctx, game, palette) {
                     "a.w.a.a.w.a","a.w...a.w.a","a..aaa..w.a",".a.....w..a","..wwwww..a.",".......aa.."],
                    {a:ice,w:fg},2,2)
             break
+        case 'q':
+            sprite([".....a.....","....aaa....","...aa.aa...","..aa.w.aa..",".aa.www.aa.",
+                    "aa.wwwww.aa",".aa.www.aa.","..aa.w.aa..","...aa.aa...","....aaa....",".....a....."],
+                   {a:gold,w:fg},2,2)
+            break
+        case 'j':
+            box(2,2,3,12,gold)
+            box(10,2,3,12,gold)
+            for(let y=3;y<=11;y+=4) box(5,y,5,2,fg)
+            break
+        case 'f':
+            sprite(["wwwwwwwww","w.......w",".waaaaaw.",".w.aaa.w.","..w.a.w..","...w.w...",
+                    "..w.a.w..",".w..a..w.",".w.aaa.w.","waaaaaaaw","wwwwwwwww"],
+                   {w:fg,a:gold},3,2)
+            break
+        case 'F':
+            for(let x=2;x<=12;x+=10) box(x,1,2,13,gold)
+            if(!game.fuse) for(let y=3;y<=11;y+=4) box(4,y,8,2,red)
+            else box(1,1,Math.ceil(13*game.fuse/48),2,gold)
+            break
         case 'u':
             for(let n=2;n<10;n+=6) {
                 box(n,4,4,8,green)
