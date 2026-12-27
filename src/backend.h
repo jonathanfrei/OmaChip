@@ -23,6 +23,8 @@ public:
     Q_INVOKABLE void setListening(bool active);
     Q_INVOKABLE void load(int index);
     Q_INVOKABLE void challenge(int seed);
+    Q_INVOKABLE quint32 randomSeed() const;
+    Q_INVOKABLE bool generated(quint32 seed, const QVariantMap &room);
     Q_INVOKABLE QVariantMap records() const;
     Q_INVOKABLE void saveRecords(const QVariantMap &data);
     Q_INVOKABLE void copyCode(const QString &code);
@@ -36,7 +38,8 @@ private:
     QStringList levels, names;
     std::array<uint8_t,272> state{};
     int level = 0, cleared = 0, total = 0, cells = 0;
-    int seed = 0, par = 0, band = 0;
+    quint32 seed = 0;
+    int par = 0, band = 0;
     QString terrain;
     void start(const QStringList &rows, int seconds, int track);
     bool saveError = false;

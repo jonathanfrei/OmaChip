@@ -9,8 +9,9 @@ const palette={background:'#0b0401',foreground:'#edddc3',accent:'#537cbb',cyan:'
 
 async function run() {
   const deck=window.Challenges
+  const generator=window.Endless
   const {rooms}=deck.catalog
-  const {state,registers:s,levels,load,step}=await createEngine(...await Promise.all([
+  const {state,registers:s,levels,load,step,verify}=await createEngine(...await Promise.all([
     fetch('engine.wasm').then(r=>r.arrayBuffer()),fetch('levels.txt').then(r=>r.text())
   ]))
   const prefs={cleared:0,music:true,effects:true}
@@ -47,28 +48,42 @@ async function run() {
   }
   function reset(n,next=null) {
     stop()
+    let candidate=levels[n]
+    if(next) {
+      const entry=next.difficulty?generator.build(next.seed,next.difficulty):rooms[next.seed-1]
+      const hint=deck.hint(entry.rows.join(''))
+      candidate={...entry,...parseLevel([deck.title(next),hint,...entry.rows])}
+      if(next.difficulty && !verify(candidate,entry.route)) {
+        show('generated')
+        note('Room verification failed. Try a new seed.')
+        return false
+      }
+    }
     index=n
     run=next
-    room=levels[n]
-    if(run) {
-      const entry=rooms[run.seed-1]
-      const hint=deck.hint(entry.rows.join(''))
-      room={...entry,...parseLevel([deck.title(run),hint,...entry.rows])}
-    }
+    room=candidate
     load(n,room)
     total=s[3]
     started=!!run?.watching
     $('name').textContent=room.name
     $('hint').textContent=run?`Par ${room.par} · ${room.hint}`:room.hint
-    $('number').textContent=run?deck.code(run.seed):pad2(n+1)
+    $('number').textContent=run?deck.code(run.seed,'',run.difficulty):pad2(n+1)
     paint()
     close()
+    return true
   }
   function retry() {
     reset(index,run?{...run,watching:false,replay:'',commands:''}:null)
   }
   function play(mode,shared) {
-    reset(index,deck.start(mode,prefs.OC1,shared))
+    return reset(index,deck.start(mode,prefs.OC1,shared))
+  }
+  function generateRoom(difficulty) {
+    const seed=deck.fresh(()=>crypto.getRandomValues(new Uint32Array(1))[0],prefs.OC1.lastSeed)
+    if(play('endless',{seed,difficulty})) {
+      Object.assign(prefs.OC1,{difficulty,lastSeed:seed})
+      save()
+    }
   }
   function advance(dir) {
     if(panel || s[8] || document.hidden) return
@@ -127,9 +142,9 @@ async function run() {
     option('Daily challenge',()=>play('daily'),deck.code(deck.daily(today)))
     note(prefs.OC1.date===today?'Today’s best: '+prefs.OC1.scores.map(deck.result).join(' / '):
       'A new room at 00:00 UTC. Fewest moves wins; time breaks ties.')
-    option('Endless',()=>play('endless'),`Stage ${prefs.OC1.stage}`)
+    option('Endless',()=>show('endless'),`Stage ${prefs.OC1.stage}`)
     const field=document.createElement('input')
-    field.placeholder='OC1 seed or replay'
+    field.placeholder='Seed or replay code'
     field.setAttribute('aria-label',field.placeholder)
     field.maxLength=4096
     field.autocapitalize='off'
@@ -142,7 +157,7 @@ async function run() {
     },'Practice')
     if(run) {
       function share(label,commands) {
-        const code=deck.code(run.seed,commands)
+        const code=deck.code(run.seed,commands,run.difficulty)
         const status=option(label,async()=>{
           field.value=code
           field.select()
@@ -155,18 +170,46 @@ async function run() {
     }
     option('Campaign levels',()=>show('levels'))
   }
+  function endless() {
+    const label=document.createElement('label')
+    label.htmlFor='difficulty'
+    label.textContent='Difficulty'
+    const name=document.createElement('b')
+    label.append(name)
+    const slider=document.createElement('input')
+    slider.id='difficulty'
+    slider.type='range'
+    slider.min=1
+    slider.max=generator.levels.length
+    slider.step=1
+    slider.value=prefs.OC1.difficulty
+    $('options').append(label,slider)
+    const summary=note('')
+    slider.oninput=()=>{
+      const difficulty=Number(slider.value)
+      name.textContent=generator.levels[difficulty-1].name
+      summary.textContent=generator.describe(difficulty)
+      slider.setAttribute('aria-valuetext',name.textContent)
+    }
+    slider.oninput()
+    option('Generate new level',()=>generateRoom(Number(slider.value)))
+    $('back').textContent='Back'
+    $('back').onclick=()=>show('generated')
+    slider.focus()
+  }
   function show(mode) {
     stop()
     const previous=panel
     panel=mode
     const win=run?(run.watching?'Replay complete':'Challenge complete'):last()?'Campaign complete':'Circuit complete'
     const results=['',win,'Patrol collision','Lost in water','Time expired','Overheated']
-    $('heading').textContent={pause:'Paused',levels:'Select level',generated:'Challenges',settings:'Settings',result:results[s[8]]}[mode]
+    $('heading').textContent={pause:'Paused',levels:'Select level',generated:'Challenges',endless:'Endless',settings:'Settings',result:results[s[8]]}[mode]
     $('options').replaceChildren()
     const back=$('back')
     back.textContent=previous==='pause'||s[8]?'Back':'Resume'
     back.onclick=s[8]?()=>show('result'):previous==='pause' && mode!=='pause' ? ()=>show('pause') : close
     if(mode==='generated') challenges()
+    else if(mode==='endless') endless()
     else if(mode==='levels') {
       option('Challenges',()=>show('generated'),'Daily / Endless')
       levels.forEach(({name},i)=>{
@@ -198,7 +241,7 @@ async function run() {
       const next=won && run.mode==='endless'
       option('Challenges & sharing',()=>show('generated'))
       back.textContent=next?'Next stage':run.watching?'Play yourself':'Retry'
-      back.onclick=next?()=>play('endless'):retry
+      back.onclick=next?()=>generateRoom(run.difficulty):retry
     } else {
       const won=s[8]===1
       back.textContent=won ? last()?'Choose level':'Next level' : 'Retry'
@@ -270,6 +313,10 @@ async function run() {
     if(e.metaKey || e.ctrlKey || e.altKey) return
     const key=e.key.toLowerCase()
     if(panel) {
+      if(panel==='endless' && e.target.id==='difficulty' && key==='enter') {
+        e.preventDefault()
+        if(!e.repeat) generateRoom(Number(e.target.value))
+      }
       if(e.target.tagName==='INPUT') return
       if(key===' ' && !e.repeat) { e.preventDefault(); $('back').click() }
       return

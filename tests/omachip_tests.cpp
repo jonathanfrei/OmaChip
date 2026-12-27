@@ -287,6 +287,39 @@ private slots:
         QCOMPARE(saved.game()["cleared"].toInt(),20);
     }
 
+    void endless() {
+        QTemporaryDir dir;
+        Backend backend(dir.filePath("progress"));
+        QFile source(":/Endless.js");
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        QJSEngine js;
+        auto build=js.evaluate(QString::fromUtf8(source.readAll())+"\nEndless.build");
+        QVERIFY2(build.isCallable(),qPrintable(build.toString()));
+        QSet<QString> maps;
+        for (int difficulty=1;difficulty<=5;difficulty++) {
+            for (quint32 seed=1;seed<=50;seed++) {
+                auto result=build.call({seed,difficulty});
+                QVERIFY2(!result.isError(),qPrintable(result.toString()));
+                const auto room=result.toVariant().toMap();
+                QVERIFY(backend.generated(seed,room));
+                QCOMPARE(backend.game()["remaining"].toInt(),difficulty+1);
+                QCOMPARE(backend.game()["status"].toInt(),0);
+                maps.insert(backend.game()["terrain"].toString());
+            }
+        }
+        QCOMPARE(maps.size(),250);
+        auto room=build.call({0xffffffffu,5}).toVariant().toMap();
+        QCOMPARE(room["track"].toInt(),21);
+        QCOMPARE(room["par"].toInt(),116);
+        QVERIFY(backend.generated(0xffffffffu,room));
+        QCOMPARE(backend.game()["seed"].toUInt(),0xffffffffu);
+        const auto before=backend.game();
+        room["route"]="L";
+        QVERIFY(!backend.generated(2,room));
+        QCOMPARE(backend.game(),before);
+        QCOMPARE(backend.game()["cleared"].toInt(),0);
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -532,12 +565,20 @@ private slots:
         QCOMPARE(window->property("panel").toString(),QString("generated"));
         QTest::keyClick(window, Qt::Key_Down);
         QTest::keyClick(window, Qt::Key_Return);
-        QCOMPARE(backend.game()["seed"].toInt(),1);
+        QCOMPARE(window->property("panel").toString(),QString("endless"));
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(window->property("difficulty").toInt(),3);
+        QTest::keyClick(window, Qt::Key_Return);
+        const auto seed=backend.game()["seed"].toUInt();
+        QVERIFY(seed>0);
+        QCOMPARE(backend.records()["difficulty"].toInt(),3);
+        const auto initial=backend.game();
         QTest::keyClick(window, Qt::Key_R);
-        QCOMPARE(backend.game()["seed"].toInt(),1);
-        QFile routes(QFINDTESTDATA("challenges.txt"));
-        QVERIFY(routes.open(QIODevice::ReadOnly));
-        const auto route=routes.readLine().trimmed();
+        QCOMPARE(backend.game(),initial);
+        QFile source(":/Endless.js");
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        auto build=engine.evaluate(QString::fromUtf8(source.readAll())+"\nEndless.build");
+        const auto route=build.call({seed,3}).property("route").toString().toLatin1();
         const int directions[]={0,Qt::Key_Up,Qt::Key_Right,Qt::Key_Down,Qt::Key_Left};
         for (auto key : route)
             QTest::keyClick(window, Qt::Key(directions[QByteArray(".URDL").indexOf(key)]));
@@ -546,10 +587,12 @@ private slots:
         QTest::keyClick(window, Qt::Key_G);
         for(int i=0;i<5;i++) QTest::keyClick(window, Qt::Key_Down);
         QTest::keyClick(window, Qt::Key_Return);
-        QVERIFY(backend.clipboard().startsWith("OC1-1:"));
+        QVERIFY(backend.clipboard().startsWith("OC2-3-"));
+        QVERIFY(backend.clipboard().contains(':'));
         for(int i=0;i<3;i++) QTest::keyClick(window, Qt::Key_Up);
         QTest::keyClick(window, Qt::Key_Return);
         QCOMPARE(backend.game()["status"].toInt(),0);
+        QCOMPARE(backend.game()["seed"].toUInt(),seed);
         QTRY_COMPARE_WITH_TIMEOUT(backend.game()["status"].toInt(),1,2000);
         QCOMPARE(backend.records()["stage"].toInt(),2);
         QCOMPARE(backend.game()["cleared"].toInt(),0);

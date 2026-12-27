@@ -6,6 +6,7 @@
         <file>levels.txt</file>
         <file>Pixels.js</file>
         <file>Challenges.js</file>
+        <file>Endless.js</file>
         <file>challenges.json</file>
     </qresource>
 </RCC>

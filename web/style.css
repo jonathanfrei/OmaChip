@@ -70,6 +70,10 @@ h2 { margin:0 0 18px; font-size:22px }
 dialog button { width:100%; padding:10px 14px; margin:7px 0; justify-content:space-between }
 dialog b { color:var(--gold) }
 dialog input { width:100%; padding:12px; font:inherit; user-select:text; -webkit-user-select:text; border:1px solid var(--edge); background:var(--bg); color:var(--fg) }
+dialog label { display:flex; justify-content:space-between }
+#difficulty { accent-color:var(--blue); margin:6px 0 0; padding:0; height:44px; cursor:pointer; touch-action:pan-y }
+#difficulty + p { color:var(--blue); margin-top:2px }
+#difficulty + p + button { justify-content:center; font-weight:bold; background:var(--gold); color:var(--bg) }
 dialog p { min-height:0; margin-bottom:18px }
 #back { background:var(--blue); color:var(--bg); font-weight:bold; justify-content:center; margin:18px 0 0 }
 @media (orientation:portrait) {

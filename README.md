@@ -62,15 +62,19 @@ unlocks are independent. Retry keeps your current room, even across midnight.
   Your best three clears for the day are stored locally, ranked by movement
   commands, then elapsed ticks. Par is the length of the verified route in
   one-move-or-wait steps.
-- **Endless** saves the next stage after each clear. Stages 1–5 use compact
-  rooms, 6–15 use intermediate rooms, then the 160 expert rooms rotate.
+- **Endless** lets you slide from Easy to Expert and choose **Generate new
+  level**. Each request uses a fresh seed. Larger rooms have more chips and
+  longer supply chains. The game verifies a winning route before play.
+  **Next stage** keeps your difficulty and generates a new room. **Retry**
+  keeps the same puzzle. You can return to the slider at any time.
 - **Share** a room with **Copy seed**, or a winning run with **Copy replay**
   in Challenges. On desktop, copy a code and choose **Play code from clipboard**.
-  On the web, paste it and tap **Play shared code**. Try `OC1-1`. Replays
+  On the web, paste it and tap **Play shared code**. Try `OC2-3-ABC` for
+  an Endless puzzle or `OC1-1` for a room from the Daily set. Replays
   play automatically; retry to play the room yourself. Shared runs are practice.
 
-Both builds ship the same 256 verified rooms. Daily rotates through all of
-them before repeating. No challenge server or account is needed. The web
+Daily rotates through 256 bundled rooms. Endless builds puzzles locally on
+demand. No challenge server or account is needed. The web
 game still needs its initial assets and streams music on demand.
 
 ## Build on Omarchy

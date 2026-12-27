@@ -13,9 +13,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRandomGenerator>
 
 namespace {
-void validate(const QStringList &rows) {
+bool valid(const QStringList &rows) {
     const auto map=rows.join("");
     const auto width=rows.value(0).size();
     if (rows.size()<9 || width<13 || rows.size()>15 || width>17 ||
@@ -23,10 +24,11 @@ void validate(const QStringList &rows) {
         map.count('@')!=1 || map.count('E')!=1 || map.count('!')>1 || map.count('^')>1 ||
         (map.count('p')!=0 && map.count('p')!=2) ||
         (map.count('q')!=0 && map.count('q')!=2) ||
-        map.contains(QRegularExpression("[^#.@!*EkKbBuO~=+|iv>cXsAa%p^qjfF]"))) qFatal("Invalid map");
+        map.contains(QRegularExpression("[^#.@!*EkKbBuO~=+|iv>cXsAa%p^qjfF]"))) return false;
     for (const auto &row : rows)
         if (row.size()!=width || !row.startsWith('#') || !row.endsWith('#'))
-            qFatal("Invalid boundary");
+            return false;
+    return true;
 }
 
 QJsonArray deck() {
@@ -52,7 +54,7 @@ Backend::Backend(const QString &savePath) : save(savePath) {
     for (const auto &entry : levels) {
         const auto lines = entry.split('\n');
         names << lines.first();
-        validate(lines.mid(2));
+        if (!valid(lines.mid(2))) qFatal("Invalid map");
     }
     QFile progress(save);
     if (progress.open(QIODevice::ReadOnly))
@@ -113,12 +115,39 @@ void Backend::challenge(int number) {
     if (number<1 || number>rooms.size()) return;
     const auto room=rooms.at(number-1).toObject();
     const auto rows=room["rows"].toVariant().toStringList();
-    validate(rows);
+    if (!valid(rows)) qFatal("Invalid challenge");
     if (room["seed"].toInt()!=number) qFatal("Invalid seed");
     seed=number;
     par=room["par"].toInt();
     band=room["band"].toInt();
     start(rows,room["seconds"].toInt(),room["track"].toInt());
+}
+
+quint32 Backend::randomSeed() const { return QRandomGenerator::global()->generate(); }
+
+bool Backend::generated(quint32 number, const QVariantMap &room) {
+    const auto rows=room.value("rows").toStringList();
+    const auto route=room.value("route").toByteArray();
+    const int seconds=room.value("seconds").toInt(), track=room.value("track").toInt();
+    if (!number || !valid(rows) || seconds<1 || seconds>255 || track<0 || track>=Score::count())
+        return false;
+    // Test the route in isolation, without triggering sounds or progress.
+    decltype(state) trial{};
+    const auto map=rows.join("").toLatin1();
+    std::copy(map.begin(),map.end(),trial.begin());
+    chip_start(trial.data(),trial.size(),seconds,rows.first().size());
+    for (auto key : route) {
+        const int d=QByteArrayLiteral(".URDL").indexOf(key);
+        if (d<1 || trial[263]) return false;
+        chip_step(trial.data(),trial.size(),d);
+        chip_step(trial.data(),trial.size(),0);
+    }
+    if (trial[263]!=1) return false;
+    seed=number;
+    par=route.size();
+    band=room.value("difficulty").toInt();
+    start(rows,seconds,track);
+    return true;
 }
 
 QVariantMap Backend::records() const {

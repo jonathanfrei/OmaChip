@@ -6,7 +6,7 @@ cmake --build build -j"$(nproc)" --target web_audio
 root=$PWD
 dest=$(mktemp -d "$root/build/assets.XXXXXXXX")
 trap 'rm -rf "$dest"' EXIT
-cp web/* src/levels.txt src/Pixels.js share/omachip.svg "$dest/"
+cp web/* src/levels.txt src/Pixels.js src/Endless.js share/omachip.svg "$dest/"
 # Include the verified deck in the client. Starting or importing a challenge
 # never needs a separate request for a seed, replay or room.
 {

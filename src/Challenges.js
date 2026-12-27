@@ -3,39 +3,46 @@
 var Challenges = (function() {
     function day() { return Math.floor(Date.now()/86400000) }
     function daily(date) { return 1+(date*73+41)%256 }
-    function endless(stage) {
-        // Coprime strides visit every room in a band before repeating.
-        if(stage<=5) return 1+(stage-1)*7%32
-        if(stage<=15) return 33+(stage-6)*19%64
-        return 97+(stage-16)*53%160
+    const issued=new Set()
+    function fresh(random,previous) {
+        let seed=random() || 1
+        while(issued.has(seed) || seed===previous) seed=seed===0xffffffff?1:seed+1
+        issued.add(seed)
+        return seed
     }
     function stats(saved) {
         return {stage:Number.isSafeInteger(saved?.stage) && saved.stage>0 ? saved.stage : 1,
+                difficulty:[1,2,3,4,5].includes(saved?.difficulty)?saved.difficulty:2,
+                lastSeed:saved?.lastSeed,
                 date:saved?.date,scores:Array.isArray(saved?.scores)?saved.scores:[]}
     }
-    function code(seed,commands) {
+    function code(seed,commands,difficulty) {
         const packed=(commands||'').replace(/[URDL]\./g,p=>p[0].toLowerCase())
                                   .replace(/\.{2,}/g,p=>String(p.length))
-        return 'OC1-'+seed+(packed?':'+packed:'')
+        const id=difficulty?'OC2-'+difficulty+'-'+seed.toString(36).toUpperCase():'OC1-'+seed
+        return id+(packed?':'+packed:'')
     }
     function parse(text) {
         if(text.length>4096) return null
-        const match=/^OC1-([1-9]\d{0,2})(?::([URDLurdl.0-9]+))?$/.exec(text.trim())
-        if(!match || Number(match[1])>256) return null
+        const match=/^(?:OC1-([1-9]\d{0,2})|OC2-([1-5])-([1-9A-Z][0-9A-Z]{0,6}))(?::([URDLurdl.0-9]+))?$/.exec(text.trim())
+        if(!match) return null
+        const difficulty=Number(match[2]||0)
+        const seed=difficulty?parseInt(match[3],36):Number(match[1])
+        if(seed>(difficulty?0xffffffff:256)) return null
         let replay=''
-        for(const token of (match[2]||'').match(/\d+|./g)||[]) {
+        for(const token of (match[4]||'').match(/\d+|./g)||[]) {
             if(/^\d/.test(token)) {
                 if(token.length>3 || token[0]==='0') return null
                 replay+='.'.repeat(Number(token))
             } else replay+=token===token.toUpperCase()?token:token.toUpperCase()+'.'
             if(replay.length>4000) return null
         }
-        return {seed:Number(match[1]),replay}
+        return {seed,difficulty,replay}
     }
     function start(mode,records,shared,date=day()) {
-        const seed=mode==='daily'?daily(date):mode==='endless'?endless(records.stage):shared.seed
+        const seed=mode==='daily'?daily(date):shared.seed
         const replay=shared?.replay||''
-        return {seed,mode,date,stage:records.stage,replay,watching:!!replay,commands:''}
+        return {seed,mode,date,difficulty:shared?.difficulty||0,stage:records.stage,replay,watching:!!replay,commands:''}
     }
     function title(run) {
         if(run.watching) return 'Replay'
@@ -76,5 +83,5 @@ var Challenges = (function() {
         return Object.assign({},records,{date:run.date,scores:scores.slice(0,3)})
     }
     function result(s) { return s.moves+' moves · '+(s.ticks/8).toFixed(1)+'s' }
-    return {day,daily,endless,stats,code,parse,start,title,hint,record,frame,score,finish,result}
+    return {day,daily,fresh,stats,code,parse,start,title,hint,record,frame,score,finish,result}
 })()

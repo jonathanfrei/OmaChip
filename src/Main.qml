@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import "Pixels.js" as Pixels
 import "Challenges.js" as Deck
+import "Endless.js" as Puzzles
 
 ApplicationWindow {
     id: win
@@ -28,6 +29,8 @@ ApplicationWindow {
     property int action: 0
     property string notice: ""
     property int today: deck.day()
+    property int difficulty: records.difficulty
+    readonly property var generator: Puzzles.Endless
     readonly property var actions: [qsTr("Daily challenge"),qsTr("Endless · Stage %1").arg(records.stage),
                                     qsTr("Play code from clipboard"),qsTr("Campaign levels")].concat(
                                     run ? [qsTr("Copy seed")] : [], run && !run.watching && g.status===1 ? [qsTr("Copy replay")] : [])
@@ -38,21 +41,39 @@ ApplicationWindow {
         panel=panel==="generated"?"":"generated"
     }
     function play(next) {
+        if(next.difficulty) {
+            const room=generator.build(next.seed,next.difficulty)
+            if(!backend.generated(next.seed,room)) {
+                panel="generated"
+                notice=qsTr("Room verification failed. Try a new seed.")
+                return false
+            }
+        } else backend.challenge(next.seed)
         run=next
         started=next.watching
         panel=""
-        backend.challenge(next.seed)
+        return true
+    }
+    function generateRoom(value) {
+        const seed=deck.fresh(()=>backend.randomSeed(),records.lastSeed)
+        if(play(deck.start("endless",records,{seed:seed,difficulty:value}))) {
+            records=Object.assign({},records,{difficulty:value,lastSeed:seed})
+            backend.saveRecords(records)
+        }
     }
     function choose(i) {
         action=i
-        if(i<2) play(deck.start(i===0?"daily":"endless",records))
-        else if(i===2) {
+        if(i===0) play(deck.start("daily",records))
+        else if(i===1) {
+            difficulty=records.difficulty
+            panel="endless"
+        } else if(i===2) {
             const shared=deck.parse(backend.clipboard())
             if(shared) play(deck.start("practice",records,shared))
-            else notice=qsTr("Copy a valid OC1 seed or replay first.")
+            else notice=qsTr("Copy a valid seed or replay first.")
         } else if(i===3) selectLevel()
         else {
-            backend.copyCode(deck.code(run.seed,i===5?run.commands:""))
+            backend.copyCode(deck.code(run.seed,i===5?run.commands:"",run.difficulty))
             notice=qsTr("Copied to clipboard.")
         }
     }
@@ -111,7 +132,9 @@ ApplicationWindow {
         backend.load(n)
     }
     function move(d) {
-        if(panel==="generated") {
+        if(panel==="endless") {
+            difficulty=Math.max(1,Math.min(generator.levels.length,difficulty+(d===1 || d===2 ? 1 : -1)))
+        } else if(panel==="generated") {
             action=Math.max(0, Math.min(actions.length-1,action+(d===1 || d===4 ? -1 : 1)))
         } else if(panel==="settings") {
             if(d===2 || d===4) toggleSetting(setting)
@@ -128,13 +151,14 @@ ApplicationWindow {
         panel=panel==="levels" ? "" : "levels"
     }
     function confirm() {
-        if(panel==="generated") choose(action)
+        if(panel==="endless") generateRoom(difficulty)
+        else if(panel==="generated") choose(action)
         else if(panel==="settings") toggleSetting(setting)
         else if(panel==="levels") reset(chosen)
         else if(panel) panel=""
         else if(run && g.status) {
             if(g.status!==1 || run.watching) retry()
-            else if(run.mode==="endless") choose(1)
+            else if(run.mode==="endless") generateRoom(run.difficulty)
             else challenges()
         } else if(g.status===1 && lastLevel) selectLevel()
         else if(g.status) reset(g.level+(g.status===1 ? 1 : 0))
@@ -152,6 +176,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Space","Return","Enter"]; autoRepeat: false; onActivated: win.confirm() }
     Shortcut { sequence: "Escape"; onActivated: {
         if(win.panel==="settings") win.settings()
+        else if(win.panel==="endless") win.panel="generated"
         else win.panel=win.panel || win.g.status ? "" : "pause"
     } }
     Shortcut { sequences: ["F2",","]; autoRepeat: false; onActivated: win.settings() }
@@ -180,7 +205,7 @@ ApplicationWindow {
         Image { x: 34; y: 29; source: "qrc:/omachip.svg"; width: 40; height: 40; smooth: false }
         Mono { x: 86; y: 27; text: "OmaChip"; font.pixelSize: 34; font.bold: true; font.letterSpacing: -1 }
         Tag { x: 305; y: 41; text: win.run ? win.deck.title(win.run) : qsTr("LEVEL  %1 / %2").arg(String(win.g.level+1).padStart(2,"0")).arg(win.g.names.length) }
-        Mono { x: 478; y: 36; text: win.run ? win.deck.code(win.run.seed) : win.g.names[win.g.level]; font.pixelSize: 22; font.bold: true }
+        Mono { x: 478; y: 36; text: win.run ? win.deck.code(win.run.seed,"",win.run.difficulty) : win.g.names[win.g.level]; font.pixelSize: 22; font.bold: true }
         Tag { x: 705; y: 41; text: win.panel ? qsTr("PAUSED") : win.g.status ? qsTr("STOPPED") : win.started ? qsTr("RUNNING") : qsTr("READY"); color: win.pal.green }
         Row {
             x: 819; y: 44; spacing: 4
@@ -281,8 +306,35 @@ ApplicationWindow {
                 anchors.centerIn: parent; width: 506; spacing: 18
                 Mono {
                     font.pixelSize: 28; font.bold: true
-                    text: win.panel==="generated" ? qsTr("Challenges") : win.panel==="settings" ? qsTr("Settings") : win.panel==="levels" ? qsTr("Circuit %1").arg(1+Math.floor(win.chosen/10)) : win.panel==="help" ? qsTr("Controls") :
+                    text: win.panel==="endless" ? qsTr("Endless") : win.panel==="generated" ? qsTr("Challenges") : win.panel==="settings" ? qsTr("Settings") : win.panel==="levels" ? qsTr("Circuit %1").arg(1+Math.floor(win.chosen/10)) : win.panel==="help" ? qsTr("Controls") :
                           win.panel==="pause" ? qsTr("Paused") : win.outcome
+                }
+                Column {
+                    visible: win.panel==="endless"
+                    spacing: 12
+                    Tag { text: qsTr("DIFFICULTY  %1 / %2").arg(win.difficulty).arg(win.generator.levels.length) }
+                    Mono {
+                        font.pixelSize: 24; font.bold: true
+                        text: win.generator.levels[win.difficulty-1].name
+                    }
+                    Slider {
+                        objectName: "difficultySlider"
+                        width: 506
+                        from: 1; to: win.generator.levels.length; stepSize: 1
+                        snapMode: Slider.SnapAlways
+                        focusPolicy: Qt.NoFocus
+                        value: win.difficulty
+                        onMoved: win.difficulty=Math.round(value)
+                        Accessible.name: qsTr("Difficulty")
+                    }
+                    Mono { text: win.generator.describe(win.difficulty) }
+                    Button {
+                        width: 506; height: 60
+                        highlighted: true
+                        focusPolicy: Qt.NoFocus
+                        text: qsTr("Generate new level")
+                        onClicked: win.generateRoom(win.difficulty)
+                    }
                 }
                 Column {
                     visible: win.panel==="generated"
@@ -381,6 +433,7 @@ ApplicationWindow {
                 }
                 Tag {
                     text: win.panel==="settings" ? qsTr("↑ ↓  Choose    Space  Toggle    Esc  Back") :
+                          win.panel==="endless" ? qsTr("← →  Difficulty    Enter  Generate    Esc  Back") :
                           win.panel==="levels" || win.panel==="generated" ? qsTr("↑ ↓  Choose    Enter  Play    Esc  Back") :
                           win.panel ? qsTr("Space  Resume") : win.g.status!==1 || (win.run && win.run.watching) ? qsTr("Space  Retry") :
                           win.run && win.run.mode!=="endless" ? qsTr("Space  Challenges") :

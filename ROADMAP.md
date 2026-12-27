@@ -59,10 +59,12 @@ Ideas deliberately left out for now: invisible hazards, random unavoidable
 failures, strict real-time action and hidden timers. They tend to make new
 players bounce; chess-like readable decisions are the target.
 
-## Seeded level generation — version 1 implemented
+## Seeded level generation — Daily and on-demand Endless
 
-The first release uses an offline generator and a bundled pool of 256
-verified rooms. [Design notes and commands](LEVELS.md#generating-and-verifying-challenges)
+Daily uses an offline generator and a bundled pool of 256 verified rooms.
+Endless generates a fresh puzzle locally from a seed and a difficulty slider.
+Both clients verify its winning route through Blood before starting play.
+[Design notes and commands](LEVELS.md#generating-and-verifying-challenges)
 cover regeneration, search bounds, allowed mechanics and the sharing format.
 The difficulty targets below still need human playtesting.
 
@@ -80,7 +82,7 @@ appropriately difficult* arrangement needs a verifier and a scoring loop.
   patrol lane; one teleport detour). Combine chunks into rooms, then mutate
   walls, keys, chips and item placement from the seed.
 
-### Generation pipeline
+### Daily generation pipeline
 
 1. **Construct** a bounded board with guaranteed connectivity, a start, an
    exit, and a quota of chip types. Use weighted rules by difficulty:
@@ -110,8 +112,9 @@ appropriately difficult* arrangement needs a verifier and a scoring loop.
 - **Daily seed:** UTC selects the same room and scoring rules on both
   platforms. The local top three use move count and elapsed ticks. The
   bundled deck works independently of a daily service.
-- **Endless mode:** levels unlock one at a time with rising difficulty bands;
-  the expert band cycles after 160 rooms. Campaign unlocks stay separate.
+- **Endless mode:** five slider settings control board size, chip count and
+  gate placement. Generate and Next stage use fresh seeds. Retry keeps the
+  same board. Campaign unlocks stay separate.
 - **Sharing:** export a compact seed/replay string. Import does not need a
   server. Keep leaderboards out until anti-cheat and moderation matter.
 

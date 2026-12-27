@@ -65,6 +65,27 @@ web build exports the desktop synthesizer's samples and music automatically.
 
 ## Generating and verifying challenges
 
+### Endless: on-demand puzzles
+
+`src/Endless.js` runs on both clients. A fresh nonzero 32-bit seed and a
+difficulty from 1 to 5 determine the layout, pickups, music and timer. The
+slider ranges from 13 × 9 with two chips to 17 × 15 with six. Each setting
+adds one obstacle and one chip. Retry and imported codes reuse both inputs.
+
+The generator grows a randomized spanning tree from a grid of junctions.
+Two breadth-first walks find a longest path for the start and exit. Gates
+split that path into sections. The matching supplies go in earlier sections,
+preferably down side branches. A depth-first traversal visits required
+branches before crossing each gate, so a cracked tile never needs to be
+crossed twice. Before starting, the client runs the resulting route against
+Blood at one command per tick, preserving the paused state if the check fails.
+
+`OC2-<difficulty>-<base36 seed>[:<replay>]` identifies this algorithm. Codes
+are portable between Qt and Safari. Keep its random choices stable when
+adding a new generation version.
+
+### Daily: offline generation
+
 Run from the project root with Blood, `wasm-ld` and Node installed:
 
 ```sh
@@ -97,7 +118,8 @@ fresh generation; `bin/test` replays the same routes natively. Seeds 1–32,
 33–96 and 97–256 correspond to the three bands. Freeze version 1 once
 published: keep old maps and track IDs available when adding a new version.
 
-`src/Challenges.js` implements the shared `OC1-<seed>[:<replay>]` format.
+`src/Challenges.js` also supports `OC1-<seed>[:<replay>]` for the original
+deck. Both formats use the same replay encoding.
 Unlike test routes, uppercase letters here are raw input events, lowercase
 letters include one following tick, and a dot or decimal count encodes idle
 ticks. This preserves multiple inputs between ticks and pauses without

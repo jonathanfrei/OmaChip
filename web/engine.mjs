@@ -11,7 +11,22 @@ export async function createEngine(binary, text) {
   }
   function step(command) { return wasm.chip_step(ptr,state.length,command) }
   const registers=state.subarray(255)
-  return {state,registers,levels,load,step}
+  // A proof must win on the final move under the real clock. Preserve the
+  // paused game even if a candidate fails verification.
+  function verify(room,route) {
+    const saved=state.slice()
+    try {
+      load(0,room)
+      for(const key of route) {
+        const dir='.URDL'.indexOf(key)
+        if(dir<1 || registers[8]) return false
+        step(dir)
+        step(0)
+      }
+      return registers[8]===1
+    } finally { state.set(saved) }
+  }
+  return {state,registers,levels,load,step,verify}
 }
 
 export function parseLevel([name,hint,...rows]) {
